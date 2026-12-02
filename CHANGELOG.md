@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.4
 
 - **Library sorting:** sort the cards by date, name, construction, any measured value (resistance, inductance, capacitance, resonances, Q, peak level, magnet strength) or Tone DNA axis, ascending or descending. The value being sorted on is shown on each card. The choice is remembered.
 - **Version in the sidebar:** the version and build number are shown under "Built for the Tonefinder".
