@@ -6,6 +6,9 @@
 #                                              Developer ID + hardened runtime, ready to notarize
 #   NOTARY_PROFILE=pickuplab SIGN_IDENTITY=... scripts/build-app.sh
 #                                              ... and notarize + staple (see README)
+#   NOTARY_KEY_PATH=AuthKey_X.p8 NOTARY_KEY_ID=X NOTARY_ISSUER_ID=uuid SIGN_IDENTITY=... scripts/build-app.sh
+#                                              ... same, with an App Store Connect API key
+#   NOTARIZE=0                                 skip notarization for a quick local build
 #
 # Optional: BUNDLE_ID, VERSION, BUILD_NUMBER, ICON (path to a 1024x1024 PNG).
 #
@@ -89,12 +92,20 @@ else
 fi
 codesign --verify --strict --verbose=1 "$APP"
 
-if [[ -n "${NOTARY_PROFILE:-}" ]]; then
+# Notarize with a keychain profile (NOTARY_PROFILE) or an App Store Connect API key
+# (NOTARY_KEY_PATH + NOTARY_KEY_ID + NOTARY_ISSUER_ID).
+NOTARY_AUTH=()
+if [[ -n "${NOTARY_KEY_PATH:-}" ]]; then
+  NOTARY_AUTH=(--key "${NOTARY_KEY_PATH/#\~/$HOME}" --key-id "${NOTARY_KEY_ID:?NOTARY_KEY_ID}" --issuer "${NOTARY_ISSUER_ID:?NOTARY_ISSUER_ID}")
+elif [[ -n "${NOTARY_PROFILE:-}" ]]; then
+  NOTARY_AUTH=(--keychain-profile "$NOTARY_PROFILE")
+fi
+if [[ ${#NOTARY_AUTH[@]} -gt 0 && "${NOTARIZE:-1}" != 0 ]]; then
   [[ -n "${SIGN_IDENTITY:-}" ]] || { echo "Notarization needs SIGN_IDENTITY"; exit 1; }
-  echo "==> Notarizing (profile: $NOTARY_PROFILE)"
+  echo "==> Notarizing"
   ZIP="dist/PickupLab-$VERSION.zip"
   ditto -c -k --keepParent "$APP" "$ZIP"
-  xcrun notarytool submit "$ZIP" --keychain-profile "$NOTARY_PROFILE" --wait
+  xcrun notarytool submit "$ZIP" "${NOTARY_AUTH[@]}" --wait --timeout 30m
   xcrun stapler staple "$APP"
   rm -f "$ZIP"
   ditto -c -k --keepParent "$APP" "$ZIP"

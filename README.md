@@ -125,10 +125,15 @@ To sign every local build the same way without typing it, put the settings in `s
 
 ```sh
 SIGN_IDENTITY=<certificate name or SHA-1 from `security find-identity -v -p codesigning`>
-NOTARY_PROFILE=pickuplab   # optional
+NOTARY_PROFILE=pickuplab   # optional: a notarytool keychain profile, or an API key:
+NOTARY_KEY_PATH=~/path/AuthKey_XXXXXXXXXX.p8
+NOTARY_KEY_ID=XXXXXXXXXX
+NOTARY_ISSUER_ID=<App Store Connect issuer UUID>
 ```
 
 A stable signature also means macOS remembers the Documents and Local Network permissions between builds.
+
+Set `NOTARIZE=0` for a quick local build that skips notarisation.
 
 This produces a stapled `dist/Pickup Lab.app` and `dist/PickupLab-<version>.zip` ready to publish (e.g. as a GitHub release).
 
