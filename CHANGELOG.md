@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3
+
+- **Full check:** every 24 hours by default (configurable from 6 hours to weekly, or off) Pickup Lab downloads every file and compares checksums, so it also catches edits on the analyser that kept the file the same size. It waits for other syncs, skips the first 2 minutes after opening, and only reads from the device. **Full check now** runs one on demand.
+- **Updates page and prompt:** a changed copy of a capture you already have is held, not applied. You're asked "Data change detected on NAME. Accept update?", with the changed values shown, and can accept, review or leave it for later. Accepting adds a new version and keeps your details; ignoring leaves the library as it is and doesn't ask about that version again. The prompt waits while Bulk Edit has unsaved changes.
+- New settings in Device: **Full check** and **Ask before applying changed files**.
+
 ## 0.1.2
 
 - **Tone DNA source is always shown:** Tone DNA is the Tonefinder's rating scale, so estimated ratings now say "Estimated by Pickup Lab … not a Tonefinder rating" on the pickup page, on Compare and in PDF reports, and device ratings say "Rated by the Tonefinder". The report glossary says the same.

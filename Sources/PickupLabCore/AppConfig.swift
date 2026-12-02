@@ -24,6 +24,10 @@ public struct AppConfig: Codable, Sendable, Hashable {
     public var autoSyncMinutes: Int = 10 // 0 = off
     public var syncOnLaunch: Bool = true
     public var notifyOnNewCaptures: Bool = true
+    /// Hours between full checks (every file downloaded and compared by checksum). 0 = off.
+    public var fullCheckHours: Int = 24
+    /// Hold changed copies of existing captures until the user accepts them.
+    public var askBeforeApplyingUpdates: Bool = true
 
     // Capture rules
     public var inGuitar = InGuitarRule()
@@ -82,6 +86,8 @@ public struct AppConfig: Codable, Sendable, Hashable {
         autoSyncMinutes = v(.autoSyncMinutes, d.autoSyncMinutes)
         syncOnLaunch = v(.syncOnLaunch, d.syncOnLaunch)
         notifyOnNewCaptures = v(.notifyOnNewCaptures, d.notifyOnNewCaptures)
+        fullCheckHours = v(.fullCheckHours, d.fullCheckHours)
+        askBeforeApplyingUpdates = v(.askBeforeApplyingUpdates, d.askBeforeApplyingUpdates)
         inGuitar = v(.inGuitar, d.inGuitar)
         companyName = v(.companyName, d.companyName)
         reportFooter = v(.reportFooter, d.reportFooter)
@@ -147,6 +153,9 @@ public struct DataPaths: Sendable, Hashable {
     public var captures: URL { db.appending(path: "captures.json") }
     public var pickups: URL { db.appending(path: "pickups.json") }
     public var syncLog: URL { db.appending(path: "sync-log.json") }
+    public var updates: URL { db.appending(path: "updates.json") }
+    /// Changed files from the device waiting to be accepted (kept out of raw/ so a rebuild never applies them).
+    public var incoming: URL { root.appending(path: "incoming") }
     public var options: URL { config.appending(path: "options.json") }
     public var specs: URL { reports.appending(path: "specs") }
 

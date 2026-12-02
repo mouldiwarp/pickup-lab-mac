@@ -184,6 +184,12 @@ Suggests neck and bridge pairs with a score, the output ratio between them and n
 
 ## Device pages
 
+### Updates
+
+![Updates](images/updates.png)
+
+Changed copies of captures already in your library, found by a sync or by the daily full check. Each one shows the values that changed (*in your library → on the device*) and whether the measured curve changed. **Accept update** adds it as a new version of the same pickup and keeps your details; **Ignore** leaves the library unchanged. When one arrives you're asked "Data change detected on NAME. Accept update?", unless you have unsaved Bulk Edit changes, in which case it waits. **Full check now** downloads every file and compares checksums. See [Device and sync](device-and-sync.md#changed-files).
+
 ### Device Files
 
 ![Device Files](images/devicefiles.png)

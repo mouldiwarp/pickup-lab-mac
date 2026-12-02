@@ -10,7 +10,9 @@ Pickup Lab/
 ├── db/
 │   ├── captures.json                 parsed captures (can be rebuilt from raw/)
 │   ├── pickups.json                  your pickups: grouping, construction, notes, tags, status
-│   └── sync-log.json                 one entry per sync or device deletion
+│   ├── sync-log.json                 one entry per sync or device deletion
+│   └── updates.json                  changed files waiting, ignored versions, last full check
+├── incoming/NAME__<sha8>.txt         changed files from the analyser, until accepted
 ├── config/
 │   └── options.json                  dropdown lists and aliases
 ├── reports/
@@ -18,6 +20,8 @@ Pickup Lab/
 │   └── specs/                        the settings used for each report
 └── backups/db-<timestamp>/           snapshots of db/ and config/
 ```
+
+Files in `incoming/` are never used when rebuilding from raw; they only reach `raw/` when you accept them.
 
 The raw, reports and backups folders can each be moved elsewhere in Settings → Storage.
 

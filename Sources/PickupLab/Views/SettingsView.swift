@@ -152,6 +152,25 @@ struct DeviceSettings: View {
                 Toggle("Sync when the app opens", isOn: $c.syncOnLaunch)
                 Toggle("Notify when new captures arrive", isOn: $c.notifyOnNewCaptures)
             }
+            SwiftUI.Section {
+                Picker("Full check", selection: $c.fullCheckHours) {
+                    Text("Off").tag(0)
+                    ForEach([6, 12, 24, 48, 168], id: \.self) { h in
+                        Text(h == 168 ? "Every week" : h == 24 ? "Every day" : h == 48 ? "Every 2 days" : "Every \(h) hours").tag(h)
+                    }
+                }
+                Toggle("Ask before applying changed files", isOn: $c.askBeforeApplyingUpdates)
+                LabeledContent("Last full check") {
+                    HStack {
+                        Text(model.lastFullCheck.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "Never")
+                            .foregroundStyle(.secondary)
+                        Button("Full check now") { Task { await model.sync(full: true) } }
+                            .disabled(model.syncing || !model.deviceConfigured)
+                    }
+                }
+            } header: { Text("Changed files") } footer: {
+                Text("The regular check compares file sizes. A full check downloads every file and compares checksums, so it also catches edits that kept the same size. It only reads from the device, waits for any sync in progress, and doesn't run in the first 2 minutes after opening. With \"Ask\" on, a changed copy of a capture you already have is held on the Updates page with a \"Data change detected\" prompt; nothing in your library changes until you accept it. If you're in the middle of Bulk Edit, the prompt waits until you've saved or discarded.")
+            }
         }
     }
 }

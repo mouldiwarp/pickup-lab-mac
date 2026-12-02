@@ -130,7 +130,9 @@ final class FakeDevice: DeviceSource, @unchecked Sendable {
 
         // Changed file on the device: one download, new version linked to the old one, same pickup.
         dev.files["PAF_BRIDGE.txt"]! += Data("\n".utf8)
-        let r3 = await store.sync(from: dev)
+        var direct = SyncOptions()
+        direct.askBeforeUpdating = false
+        let r3 = await store.sync(from: dev, options: direct)
         #expect(dev.downloads == ["PAF_BRIDGE.txt"])
         #expect(r3.newCaptures.count == 1)
         let after = try await store.loadCaptures()
@@ -177,7 +179,9 @@ final class FakeDevice: DeviceSource, @unchecked Sendable {
             text = text.replacingOccurrences(of: "\n\(k),\r\n", with: "\n\(k),\(v)\r\n")
         }
         dev.files["PAF_BRIDGE.txt"] = Data(text.utf8)
-        let r = await store.sync(from: dev)
+        var direct = SyncOptions()
+        direct.askBeforeUpdating = false
+        let r = await store.sync(from: dev, options: direct)
         #expect(r.newCaptures.count == 1)
 
         let after = try await library()
@@ -188,6 +192,96 @@ final class FakeDevice: DeviceSource, @unchecked Sendable {
         #expect(v.dnaSource == .device)
         #expect(v.dna.brightness == 41 && v.dna.body == 75)
         #expect(v.pickup.notes == "keep me")
+    }
+
+    /// Same-size edit: only a full (checksum) check can see it. It's held for the user, not applied.
+    @Test func fullCheckStagesSameSizeChangeUntilAccepted() async throws {
+        let root = tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let paths = DataPaths(root: root)
+        let store = Store(paths: paths)
+        let original = try fixture("PAF_BRIDGE.txt")
+        let dev = FakeDevice(["PAF_BRIDGE.txt": original])
+        _ = await store.sync(from: dev)
+
+        // Change one digit of the comments-free resistance line, keeping the size identical.
+        var text = String(decoding: original, as: UTF8.self)
+        let line = text.components(separatedBy: "\r\n").first { $0.hasPrefix("Temperature,") }!
+        let last = line.last!
+        let swapped = String(line.dropLast()) + (last == "1" ? "2" : "1")
+        text = text.replacingOccurrences(of: line + "\r\n", with: swapped + "\r\n")
+        dev.files["PAF_BRIDGE.txt"] = Data(text.utf8)
+        #expect(dev.files["PAF_BRIDGE.txt"]!.count == original.count)
+
+        // A quick check doesn't download it (same size).
+        dev.downloads = []
+        let quick = await store.sync(from: dev)
+        #expect(dev.downloads.isEmpty && quick.newCaptures.isEmpty)
+
+        // A full check downloads everything, spots the change and stages it.
+        var full = SyncOptions()
+        full.fullCheck = true
+        let r = await store.sync(from: dev, options: full)
+        #expect(r.pendingUpdates == ["PAF_BRIDGE.txt"] && r.newCaptures.isEmpty)
+        var u = await store.loadUpdates()
+        #expect(u.pending.count == 1 && u.lastFullCheckAt != nil)
+        #expect(u.pending[0].changes.map(\.key) == ["Temperature"])
+        #expect(try await store.loadCaptures().captures.count == 1)
+        #expect(FileManager.default.fileExists(atPath: paths.incoming.appending(path: u.pending[0].stagedFile).path))
+
+        // Running it again doesn't stage a duplicate.
+        _ = await store.sync(from: dev, options: full)
+        #expect(await store.loadUpdates().pending.count == 1)
+
+        // Rebuilding from raw/ never applies a waiting update.
+        _ = try await store.reimportFromRaw(rule: InGuitarRule())
+        #expect(try await store.loadCaptures().captures.count == 1)
+
+        // Accepting adds version 2 of the same pickup.
+        let n = try await store.acceptUpdates([u.pending[0].id], rule: InGuitarRule())
+        #expect(n == 1)
+        let caps = try await store.loadCaptures().captures
+        #expect(caps.count == 2 && Set(caps.map(\.pickupId)).count == 1 && caps.map(\.version).max() == 2)
+        u = await store.loadUpdates()
+        #expect(u.pending.isEmpty)
+
+        // Nothing left to find afterwards.
+        let again = await store.sync(from: dev, options: full)
+        #expect(again.pendingUpdates == nil && again.newCaptures.isEmpty)
+    }
+
+    @Test func ignoredUpdateIsNotOfferedAgainButNewFilesStillImport() async throws {
+        let root = tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = Store(paths: DataPaths(root: root))
+        let original = try fixture("PAF_BRIDGE.txt")
+        let dev = FakeDevice(["PAF_BRIDGE.txt": original])
+        _ = await store.sync(from: dev)
+
+        // Size change: the quick check finds it and, with ask-first on (default), holds it.
+        dev.files["PAF_BRIDGE.txt"] = Data((String(decoding: original, as: UTF8.self)
+            .replacingOccurrences(of: "\nBrightness,\r\n", with: "\nBrightness,40\r\n")).utf8)
+        dev.files["G_PAF.txt"] = try fixture("G_PAF.txt")
+        let r = await store.sync(from: dev)
+        #expect(r.newCaptures.count == 1) // the new file imports straight away
+        #expect(r.pendingUpdates == ["PAF_BRIDGE.txt"])
+        #expect(r.message.contains("1 update waiting"))
+        let u = await store.loadUpdates()
+        #expect(u.pending[0].changes.contains { $0.key == "Brightness" && $0.new == "40" })
+        #expect(u.pending[0].curveChanged == false)
+
+        // The next quick check doesn't download it again.
+        dev.downloads = []
+        _ = await store.sync(from: dev)
+        #expect(dev.downloads.isEmpty)
+
+        try await store.dismissUpdates([u.pending[0].id])
+        #expect(await store.loadUpdates().pending.isEmpty)
+        var full = SyncOptions()
+        full.fullCheck = true
+        let again = await store.sync(from: dev, options: full)
+        #expect(again.pendingUpdates == nil)
+        #expect(try await store.loadCaptures().captures.count == 2)
     }
 
     @Test func reimportKeepsGroupingAndMerge() async throws {

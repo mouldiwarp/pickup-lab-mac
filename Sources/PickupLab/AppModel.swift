@@ -5,7 +5,7 @@ import SwiftUI
 import UserNotifications
 
 enum Section: String, CaseIterable, Identifiable, Hashable {
-    case library, bulkEdit, compare, toneMap, similar, soundTarget, loadSim, pairing, reports, syncLog, hidden, deviceFiles
+    case library, bulkEdit, compare, toneMap, similar, soundTarget, loadSim, pairing, reports, syncLog, hidden, deviceFiles, updates
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -21,6 +21,7 @@ enum Section: String, CaseIterable, Identifiable, Hashable {
         case .syncLog: "Sync Log"
         case .hidden: "Hidden & Archived"
         case .deviceFiles: "Device Files"
+        case .updates: "Updates"
         }
     }
     var icon: String {
@@ -37,6 +38,7 @@ enum Section: String, CaseIterable, Identifiable, Hashable {
         case .syncLog: "clock.arrow.circlepath"
         case .hidden: "eye.slash"
         case .deviceFiles: "externaldrive.badge.minus"
+        case .updates: "arrow.down.doc"
         }
     }
 }
@@ -59,6 +61,15 @@ final class AppModel {
 
     var syncing = false
     var lastSyncMessage: String?
+    /// Changed copies of existing captures waiting for the user (see Updates page).
+    var pendingUpdates: [PendingUpdate] = []
+    var lastFullCheck: Date?
+    var nextFullCheck: Date?
+    var fullChecking = false
+    /// Updates to ask about now ("Data change detected on …"). Nil = no prompt showing.
+    var updatePrompt: [PendingUpdate]?
+    /// True while the user has unsaved work, so the prompt waits instead of interrupting.
+    var busyEditing: Bool { !bulkDrafts.isEmpty }
     /// When the device was last checked (manual or background), and when the next background check is due.
     var lastChecked: Date?
     /// Result of the last Local Network permission check, and whether one is running.
@@ -95,6 +106,8 @@ final class AppModel {
     var connectionTest: String?
 
     private var autoSyncTask: Task<Void, Never>?
+    private var fullCheckTask: Task<Void, Never>?
+    private var fullCheckRetryAt: Date?
 
     static let maxCompare = 6
     static let maxReport = 3
@@ -114,6 +127,7 @@ final class AppModel {
         await reload()
         if config.syncOnLaunch && deviceConfigured { await sync() }
         scheduleAutoSync()
+        scheduleFullCheck()
         if config.notifyOnNewCaptures {
             _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
         }
@@ -128,6 +142,9 @@ final class AppModel {
             let lib = await Task.detached { Library(captures: caps.captures, pickups: picks.pickups, options: opts, syncLog: log) }.value
             library = lib
             loadError = nil
+            let u = await store.loadUpdates()
+            pendingUpdates = u.pending.sorted { $0.detectedAt > $1.detectedAt }
+            lastFullCheck = ISO.date(u.lastFullCheckAt)
             compareIds.removeAll { lib.view($0) == nil }
             reportIds.removeAll { lib.view($0) == nil }
         } catch {
@@ -146,6 +163,7 @@ final class AppModel {
             Task { await store.setBackupsToKeep(n) }
         }
         scheduleAutoSync()
+        scheduleFullCheck()
     }
 
     // MARK: sync
@@ -166,8 +184,42 @@ final class AppModel {
         }
     }
 
+    /// Full checks download every file and compare checksums, so they run hours apart (Settings > Device).
+    /// A due check waits for any sync in progress, and never runs within 2 minutes of launch.
+    func scheduleFullCheck() {
+        fullCheckTask?.cancel()
+        nextFullCheck = nil
+        let hours = config.fullCheckHours
+        guard hours > 0 else { return }
+        fullCheckTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(120))
+            while !Task.isCancelled {
+                guard let self else { return }
+                let interval = Double(hours) * 3600
+                let due = max((self.lastFullCheck?.addingTimeInterval(interval)) ?? Date(), self.fullCheckRetryAt ?? .distantPast)
+                self.nextFullCheck = max(due, Date())
+                let wait = due.timeIntervalSinceNow
+                if wait > 0 {
+                    // Sleep in chunks so a sleeping Mac or a manual full check is picked up.
+                    try? await Task.sleep(for: .seconds(min(wait, 900)))
+                    continue
+                }
+                if Task.isCancelled { return }
+                if self.syncing || !self.deviceConfigured {
+                    try? await Task.sleep(for: .seconds(60))
+                    continue
+                }
+                await self.sync(background: true, full: true)
+                // Device off or unreachable: try again in an hour rather than straight away.
+                let ran = self.lastFullCheck.map { $0.timeIntervalSinceNow > -300 } ?? false
+                self.fullCheckRetryAt = ran ? nil : Date().addingTimeInterval(3600)
+            }
+        }
+    }
+
     /// Checks the device and downloads anything new. Background checks only log when something happens.
-    func sync(background: Bool = false) async {
+    /// A full check downloads every file and compares checksums, to catch changes that kept the same size.
+    func sync(background: Bool = false, full: Bool = false) async {
         guard !syncing else { return }
         guard deviceConfigured else {
             lastSyncMessage = "Set the device address in Settings > Device"
@@ -178,12 +230,65 @@ final class AppModel {
         let client = DeviceClient(config: config)
         var opts = SyncOptions(delayBetweenDownloadsMs: config.delayBetweenDownloadsMs, inGuitar: config.inGuitar)
         opts.quiet = background
+        opts.fullCheck = full
+        opts.askBeforeUpdating = config.askBeforeApplyingUpdates
+        fullChecking = full
+        defer { fullChecking = false }
         let r = await store.sync(from: client, options: opts)
         lastSyncMessage = r.message
         lastChecked = Date()
         await reload()
         if section == .deviceFiles { await refreshDeviceFiles() }
         if !r.newCaptures.isEmpty && config.notifyOnNewCaptures { notify(r) }
+        if let names = r.pendingUpdates, !names.isEmpty {
+            let fresh = pendingUpdates.filter { names.contains($0.fileName) }
+            if config.notifyOnNewCaptures { notifyUpdates(fresh) }
+            offerUpdates(fresh)
+        }
+    }
+
+    /// Ask about new updates, unless the user is mid-edit: then the sidebar shows them and the prompt waits.
+    func offerUpdates(_ us: [PendingUpdate]) {
+        guard !us.isEmpty else { return }
+        if busyEditing {
+            toast = "Data change detected on \(Self.fileList(us)). Review it on the Updates page when you're ready."
+        } else {
+            updatePrompt = us
+        }
+    }
+
+    static func fileList(_ us: [PendingUpdate]) -> String {
+        let names = us.map { $0.fileName.replacingOccurrences(of: ".txt", with: "") }
+        return names.count <= 2 ? names.joined(separator: " and ") : "\(names.count) files"
+    }
+
+    func acceptUpdates(_ ids: [String]) async {
+        guard !ids.isEmpty else { return }
+        do {
+            let n = try await store.acceptUpdates(ids, rule: config.inGuitar)
+            await reload()
+            toast = "Applied \(n) update\(n == 1 ? "" : "s") as new capture versions"
+        } catch {
+            toast = "Couldn't apply the update: \(error.localizedDescription)"
+            await reload()
+        }
+    }
+
+    func dismissUpdates(_ ids: [String]) async {
+        guard !ids.isEmpty else { return }
+        do {
+            try await store.dismissUpdates(ids)
+            await reload()
+            toast = "Ignored. The library is unchanged"
+        } catch { toast = error.localizedDescription }
+    }
+
+    private func notifyUpdates(_ us: [PendingUpdate]) {
+        guard !us.isEmpty else { return }
+        let c = UNMutableNotificationContent()
+        c.title = "Pickup Lab"
+        c.body = "Data change detected on \(Self.fileList(us)). Open Pickup Lab to accept or ignore."
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "updates-" + ISO.now(), content: c, trigger: nil))
     }
 
     func testConnection() async {

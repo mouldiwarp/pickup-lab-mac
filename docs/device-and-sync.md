@@ -7,10 +7,40 @@
 3. Anything else is downloaded (`GET /<name>.txt`), one file at a time, and its SHA-256 hash is checked:
    - **Known hash:** already in the library, nothing changes.
    - **New file:** saved untouched to `raw/`, parsed, and added to the library.
-   - **Same name, different contents** (a re-measurement): saved as a **new version** linked to the old one. Nothing is overwritten.
+   - **Same name, different contents** (the file was edited or re-measured on the analyser): held on the **Updates** page for you to accept or ignore. See [Changed files](#changed-files). If you turn off **Ask before applying changed files**, it's added straight away as a **new version** linked to the old one. Nothing is ever overwritten.
 4. The result is written to the Sync Log, and a notification lists any new captures.
 
 Syncs run when the app opens, every 10 minutes while it's open (configurable), and when you press **Sync now**. Checks that find nothing new, or find the analyser switched off, are shown in the sidebar but not added to the Sync Log.
+
+## Changed files
+
+### Full check
+
+The regular check compares names and sizes, because that's all the analyser's file list gives. An edit that keeps the file the same size (for example one value changed to another of the same length) would slip past it.
+
+A **full check** downloads every file and compares its SHA-256 checksum with your library, so it catches those too. It:
+
+- runs every 24 hours by default (Settings → Device → Full check: 6, 12, 24 or 48 hours, weekly, or off)
+- never runs in the first 2 minutes after the app opens, and waits for any sync in progress
+- retries an hour later if the analyser is switched off
+- can be run any time with **Full check now** on the Updates page or in Settings
+- only reads from the analyser, like every other check
+
+### Accepting or ignoring an update
+
+When a file that's already in your library has changed on the analyser, Pickup Lab doesn't apply it straight away. It:
+
+1. saves the new copy to the data folder's `incoming/` folder
+2. lists it on the **Updates** page (with a count in the sidebar and an "update waiting" button in the status panel), showing each changed value as *in your library → on the device*, and whether the measured curve changed
+3. asks **"Data change detected on NAME. Accept update?"** with **Accept update**, **Review…** and **Later**, plus a macOS notification if notifications are on
+
+If you have unsaved changes in Bulk Edit, the prompt waits until you've saved or discarded them, so it never interrupts an edit.
+
+- **Accept update** adds the file as a **new version** of the same pickup: the raw copy moves into `raw/`, the library uses the new values, and your notes, tags and construction details are kept. The old version stays in the pickup's capture history.
+- **Ignore** leaves the library unchanged. That exact version isn't offered again; its copy stays in `incoming/`. A later change to the same file is offered as normal.
+- **Later** closes the prompt; the update stays on the Updates page.
+
+A newer change to the same file replaces an older one that's still waiting. Brand-new files are always imported straight away.
 
 ### The status panel
 
@@ -19,6 +49,7 @@ The panel at the bottom of the sidebar shows:
 - the analyser's address, with a green dot when the last check reached it
 - the result of the last check (for example "0 new, 24 unchanged")
 - when it last checked and when it will check next
+- **N updates waiting**, when changed files are held for you (opens the Updates page)
 - the number of captures in your library
 
 The capture count can be higher than the number of files on the analyser. Your library keeps captures whose files you've since deleted from the device, including hidden and archived ones.

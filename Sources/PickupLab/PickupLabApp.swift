@@ -71,6 +71,9 @@ struct RootView: View {
                     }
                 }
                 SwiftUI.Section("Device") {
+                    Label(Section.updates.title, systemImage: Section.updates.icon)
+                        .badge(model.pendingUpdates.count)
+                        .tag(Section.updates)
                     Label(Section.deviceFiles.title, systemImage: Section.deviceFiles.icon).tag(Section.deviceFiles)
                     Label(Section.syncLog.title, systemImage: Section.syncLog.icon).tag(Section.syncLog)
                 }
@@ -100,6 +103,7 @@ struct RootView: View {
                     case .hidden: HiddenArchivedView()
                     case .bulkEdit: BulkEditView()
                     case .deviceFiles: DeviceFilesView()
+                    case .updates: UpdatesView()
                     }
                 }
             }
@@ -122,6 +126,34 @@ struct RootView: View {
             }
         }
         .animation(.default, value: model.toast)
+        .alert(updateTitle, isPresented: Binding(get: { model.updatePrompt != nil }, set: { if !$0 { model.updatePrompt = nil } }),
+               presenting: model.updatePrompt) { us in
+            Button("Accept update\(us.count == 1 ? "" : "s")") { Task { await model.acceptUpdates(us.map(\.id)) } }
+            Button("Review…") { model.section = .updates }
+            Button("Later", role: .cancel) {}
+        } message: { us in
+            Text(updateMessage(us))
+        }
+        // Offer updates that were held back while Bulk Edit had unsaved changes.
+        .onChange(of: model.busyEditing) { _, busy in
+            if !busy, model.updatePrompt == nil, !model.pendingUpdates.isEmpty, model.section != .updates {
+                model.offerUpdates(model.pendingUpdates)
+            }
+        }
+    }
+
+    var updateTitle: String {
+        "Data change detected on \(AppModel.fileList(model.updatePrompt ?? [])). Accept update?"
+    }
+
+    func updateMessage(_ us: [PendingUpdate]) -> String {
+        var lines = ["The Tonefinder has a changed copy of a capture already in your library. Accepting adds it as a new version of the same pickup and keeps your notes and details. Nothing changes until you accept."]
+        if us.count == 1, let u = us.first {
+            let shown = u.changes.prefix(4).map { "\($0.key): \($0.old.isEmpty ? "blank" : $0.old) → \($0.new.isEmpty ? "blank" : $0.new)" }
+            if !shown.isEmpty { lines.append(shown.joined(separator: "\n") + (u.changes.count > 4 ? "\n…and \(u.changes.count - 4) more" : "")) }
+            if u.curveChanged { lines.append("The measured response curve has changed too.") }
+        }
+        return lines.joined(separator: "\n\n")
     }
 }
 
@@ -157,6 +189,20 @@ struct SyncStatusPanel: View {
                         .help("Open System Settings > Privacy & Security > Local Network")
                 }
                 .controlSize(.small)
+            }
+            if !model.pendingUpdates.isEmpty {
+                Button {
+                    model.section = .updates
+                } label: {
+                    Label("\(model.pendingUpdates.count) update\(model.pendingUpdates.count == 1 ? "" : "s") waiting", systemImage: "arrow.down.doc")
+                        .fixedSize()
+                }
+                .controlSize(.small)
+                .tint(Theme.gold)
+                .help("Changed files on the Tonefinder, held until you accept them")
+            }
+            if model.fullChecking {
+                Text("Full check: comparing every file…").font(.caption2).foregroundStyle(Theme.gold)
             }
             if let t = model.lastChecked {
                 Text("Checked \(t.formatted(date: .omitted, time: .shortened))" + (model.nextCheck.map { " · next \($0.formatted(date: .omitted, time: .shortened))" } ?? ""))

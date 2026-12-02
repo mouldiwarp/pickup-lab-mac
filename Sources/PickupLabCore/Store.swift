@@ -20,6 +20,10 @@ public struct SyncOptions: Sendable {
     /// Background polls set this so checks that find nothing new (or a device that's switched off)
     /// don't fill the sync log.
     public var quiet = false
+    /// Download every file and compare checksums, instead of only files whose size changed.
+    public var fullCheck = false
+    /// Hold changed copies of existing captures for the user to accept (true) or import them straight away (false).
+    public var askBeforeUpdating = true
     public var delayBetweenDownloadsMs: Int = 0
     public var inGuitar = InGuitarRule()
     public init(delayBetweenDownloadsMs: Int = 0, inGuitar: InGuitarRule = InGuitarRule()) {
@@ -321,12 +325,15 @@ public actor Store {
 
         var result = SyncLogEntry(at: at, ok: true, message: "", listed: listing.count, downloaded: [], newCaptures: [],
                                   unchanged: 0, errors: [], offline: nil)
+        if options.fullCheck { result.fullCheck = true }
+        var staged: [String] = []
         do {
             var caps = try loadCaptures()
             var picks = try loadPickups()
-            let todo = listing.filter { caps.index[$0.name]?.size != $0.size }
-            result.unchanged = listing.count - todo.count
-            if !todo.isEmpty { try snapshot(reason: "before sync \(at)") }
+            var updates = loadUpdates()
+            // Quick check: only files that are new or whose size changed. Full check: every file.
+            let todo = options.fullCheck ? listing : listing.filter { caps.index[$0.name]?.size != $0.size }
+            var snapshotTaken = false
 
             // Sequential: the device serves one connection at a time.
             for (i, f) in todo.enumerated() {
@@ -334,25 +341,132 @@ public actor Store {
                 do {
                     let bytes = try await device.download(f.name)
                     result.downloaded.append(f.name)
+                    let id = Sync.captureId(bytes)
+                    let known = caps.index[f.name]
+                    if let known, known.captureId == id || caps.captures.contains(where: { $0.id == id }) {
+                        // Same bytes as a capture we already have.
+                        caps.index[f.name] = IndexEntry(size: f.size, captureId: id)
+                        continue
+                    }
+                    if let known, options.askBeforeUpdating {
+                        // A changed copy of a capture we already have: hold it for the user.
+                        if try stageUpdate(bytes, fileName: f.name, size: f.size, via: options.fullCheck ? "full check" : "sync",
+                                           caps: caps, updates: &updates) {
+                            staged.append(f.name)
+                        }
+                        // Remember the new size so quick checks don't download it again; keep the current capture.
+                        caps.index[f.name] = IndexEntry(size: f.size, captureId: known.captureId)
+                        continue
+                    }
+                    if !snapshotTaken { try snapshot(reason: "before sync \(at)"); snapshotTaken = true }
                     let cap = try Sync.importBytes(bytes, fileName: f.name, deviceSize: f.size, caps: &caps, picks: &picks,
                                                    paths: paths, rule: options.inGuitar)
-                    caps.index[f.name] = IndexEntry(size: f.size, captureId: cap?.id ?? Sync.captureId(bytes))
+                    caps.index[f.name] = IndexEntry(size: f.size, captureId: cap?.id ?? id)
                     if let cap { result.newCaptures.append(cap.id) }
                 } catch {
                     result.errors.append("\(f.name): \(error.localizedDescription)")
                 }
             }
+            result.unchanged = listing.count - result.newCaptures.count - staged.count - result.errors.count
+            if options.fullCheck { updates.lastFullCheckAt = at }
             if !result.downloaded.isEmpty {
                 try saveCaptures(caps)
                 try savePickups(picks)
             }
+            if options.fullCheck || !staged.isEmpty { try saveUpdates(updates) }
         } catch {
             result.errors.append(error.localizedDescription)
         }
+        if !staged.isEmpty { result.pendingUpdates = staged }
         result.ok = result.errors.isEmpty
-        result.message = "\(result.newCaptures.count) new, \(result.unchanged) unchanged" + (result.errors.isEmpty ? "" : ", \(result.errors.count) failed")
-        if !options.quiet || !result.downloaded.isEmpty || !result.errors.isEmpty { try? appendSyncLog(result) }
+        result.message = (options.fullCheck ? "Full check: " : "")
+            + "\(result.newCaptures.count) new, \(result.unchanged) unchanged"
+            + (staged.isEmpty ? "" : ", \(staged.count) update\(staged.count == 1 ? "" : "s") waiting")
+            + (result.errors.isEmpty ? "" : ", \(result.errors.count) failed")
+        if !options.quiet || options.fullCheck || !result.newCaptures.isEmpty || !staged.isEmpty || !result.errors.isEmpty {
+            try? appendSyncLog(result)
+        }
         return result
+    }
+
+    // MARK: Updates to existing captures
+
+    public func loadUpdates() -> UpdatesDb { ((try? JSONFile.read(UpdatesDb.self, from: paths.updates)) ?? nil) ?? UpdatesDb() }
+    func saveUpdates(_ u: UpdatesDb) throws { try JSONFile.write(u, to: paths.updates) }
+
+    /// Save a changed copy of an existing capture to incoming/ and add it to the pending list.
+    /// Returns false if it's already pending, was ignored before, or was deleted from the library.
+    func stageUpdate(_ bytes: Data, fileName: String, size: Int, via: String, caps: CapturesDb, updates: inout UpdatesDb) throws -> Bool {
+        let hash = Sync.sha256(bytes)
+        let id = String(hash.prefix(16))
+        if updates.pending.contains(where: { $0.id == id }) { return false }
+        if updates.dismissed[fileName]?.contains(hash) == true { return false }
+        if caps.deletedIds?.contains(id) == true { return false }
+
+        let stem = fileName.replacingOccurrences(of: #"\.txt$"#, with: "", options: [.regularExpression, .caseInsensitive])
+        let parsed = try TonefinderParser.parse(String(decoding: bytes, as: UTF8.self), fallbackName: stem)
+        let previous = caps.captures.filter { $0.fileName == fileName }.max { $0.version < $1.version }
+        var changes: [FieldChange] = []
+        if let previous {
+            for k in Set(previous.meta.keys).union(parsed.meta.keys).sorted() {
+                let o = previous.meta[k] ?? "", n = parsed.meta[k] ?? ""
+                if o.trimmingCharacters(in: .whitespaces) != n.trimmingCharacters(in: .whitespaces) {
+                    changes.append(FieldChange(key: k, old: o, new: n))
+                }
+            }
+        }
+        let curveChanged = previous.map { !Sync.sameCurves($0.data, parsed.data) } ?? true
+
+        try FileManager.default.createDirectory(at: paths.incoming, withIntermediateDirectories: true)
+        let safe = stem.replacingOccurrences(of: #"[/\\:]"#, with: "_", options: .regularExpression)
+        let staged = "\(safe)__\(hash.prefix(8)).txt"
+        let url = paths.incoming.appending(path: staged)
+        if !FileManager.default.fileExists(atPath: url.path) { try bytes.write(to: url, options: .withoutOverwriting) }
+
+        // A newer change to the same file replaces an older one that's still waiting (its file stays in incoming/).
+        updates.pending.removeAll { $0.fileName == fileName }
+        updates.pending.append(PendingUpdate(
+            id: id, sha256: hash, fileName: fileName, size: size, detectedAt: ISO.now(), via: via, stagedFile: staged,
+            previousCaptureId: previous?.id, pickupId: previous?.pickupId, changes: changes, curveChanged: curveChanged))
+        return true
+    }
+
+    /// Add accepted updates to the library as new versions of their pickups. Returns how many were applied.
+    @discardableResult
+    public func acceptUpdates(_ ids: [String], rule: InGuitarRule) throws -> Int {
+        var updates = loadUpdates()
+        let chosen = updates.pending.filter { ids.contains($0.id) }
+        guard !chosen.isEmpty else { return 0 }
+        var caps = try loadCaptures()
+        var picks = try loadPickups()
+        try snapshot(reason: "before accepting \(chosen.count) update\(chosen.count == 1 ? "" : "s")")
+        var applied = 0
+        for u in chosen {
+            let url = paths.incoming.appending(path: u.stagedFile)
+            let bytes = try Data(contentsOf: url)
+            guard Sync.sha256(bytes) == u.sha256 else { throw StoreError.stagedFileChanged(u.fileName) }
+            let cap = try Sync.importBytes(bytes, fileName: u.fileName, deviceSize: u.size, caps: &caps, picks: &picks,
+                                           paths: paths, rule: rule)
+            caps.index[u.fileName] = IndexEntry(size: u.size, captureId: cap?.id ?? u.id)
+            if cap != nil { applied += 1 }
+            // It's in raw/ now, so the staged copy isn't needed.
+            try? FileManager.default.removeItem(at: url)
+            updates.pending.removeAll { $0.id == u.id }
+        }
+        try saveCaptures(caps)
+        try savePickups(picks)
+        try saveUpdates(updates)
+        return applied
+    }
+
+    /// Ignore updates: the library is unchanged and the same file isn't offered again. The staged copy is kept in incoming/.
+    public func dismissUpdates(_ ids: [String]) throws {
+        var updates = loadUpdates()
+        for u in updates.pending where ids.contains(u.id) {
+            updates.dismissed[u.fileName, default: []].append(u.sha256)
+        }
+        updates.pending.removeAll { ids.contains($0.id) }
+        try saveUpdates(updates)
     }
 
     /// Import capture files picked by hand (e.g. copied off the device another way).
@@ -448,6 +562,20 @@ public enum Sync {
 
     public static func captureId(_ d: Data) -> String { String(sha256(d).prefix(16)) }
 
+    /// Curve equality that treats missing (nan) points as equal.
+    public static func sameCurves(_ a: CurveData, _ b: CurveData) -> Bool {
+        func eq(_ x: [Double?], _ y: [Double?]) -> Bool {
+            x.count == y.count && zip(x, y).allSatisfy { p, q in
+                switch (p, q) {
+                case (nil, nil): true
+                case let (p?, q?): (p.isNaN && q.isNaN) || p == q
+                default: false
+                }
+            }
+        }
+        return eq(a.freq.map { Optional($0) }, b.freq.map { Optional($0) }) && eq(a.unloaded, b.unloaded) && eq(a.loaded, b.loaded)
+    }
+
     public static func slug(_ s: String) -> String {
         let t = s.lowercased().replacingOccurrences(of: "[^a-z0-9]+", with: "-", options: .regularExpression)
             .trimmingCharacters(in: CharacterSet(charactersIn: "-"))
@@ -511,5 +639,14 @@ public enum Sync {
         picks.pickups[pIndex].captureIds.append(id)
         picks.pickups[pIndex].updatedAt = now
         return capture
+    }
+}
+
+public enum StoreError: Error, LocalizedError {
+    case stagedFileChanged(String)
+    public var errorDescription: String? {
+        switch self {
+        case .stagedFileChanged(let f): "The waiting copy of \(f) has changed on disk since it was downloaded, so it wasn't applied."
+        }
     }
 }

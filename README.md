@@ -26,7 +26,7 @@ Download `PickupLab.zip` from the [latest release](https://github.com/mouldiwarp
 
 ## Features
 
-- **Sync.** While the app is open it checks the analyser on a timer (default every 10 minutes) and when it launches. Only files that are new or changed are downloaded. Same-name re-measurements are kept as new versions, never overwritten.
+- **Sync.** While the app is open it checks the analyser on a timer (default every 10 minutes) and when it launches. Only files that are new or changed are downloaded. A full checksum check runs every 24 hours (configurable) to catch edits that kept the same size. Changed copies of captures you already have are held on an **Updates** page with a "Data change detected… Accept update?" prompt; accepted ones become new versions, never overwriting anything.
 - **Device Files.** See what's on the analyser, whether each file has a verified local backup, and delete files from the device once they're safely copied.
 - **Hide and archive.** Take pickups out of the library without losing anything; bring them back from the Hidden & Archived page.
 - **Delete from library.** From the Hidden & Archived page, permanently remove pickups and their captures. A backup is taken first, raw files are kept unless you choose to move them to the Trash, and a later sync or rebuild won't bring them back. Importing the raw file by hand restores a capture.
@@ -98,7 +98,7 @@ PICKUPLAB_LIVE_HOST=192.168.1.50 PICKUPLAB_LIVE_DATA="~/Documents/Pickup Lab" sw
 | Tab | What you can set |
 | --- | --- |
 | Storage | Data folder, plus optional separate raw, reports and backups folders; number of backups to keep |
-| Device | Address, port, test connection, timeouts, retries, delay between downloads, auto-sync interval, sync on launch, notifications |
+| Device | Address, port, test connection, timeouts, retries, delay between downloads, auto-sync interval, full check interval, ask before applying changed files, sync on launch, notifications |
 | Captures | In-guitar name prefixes, whether to trust the device's guitar-test flag, re-apply the rule |
 | Reports | Company name, logo, footer, sign-off, paper size, open the PDF after export |
 | Load model | Default cable capacitance, pots, tone cap and amp input for the "typical guitar" model |
@@ -116,6 +116,8 @@ raw/YYYY-MM-DD/NAME__<sha8>.txt   untouched copies of every downloaded file
 db/captures.json                  parsed captures (can be rebuilt from raw/)
 db/pickups.json                   your pickups: grouping, construction details, notes, tags
 db/sync-log.json                  one entry per sync
+db/updates.json                   changed files waiting for you, ignored versions, last full check
+incoming/NAME__<sha8>.txt         changed files from the device, until you accept them
 config/options.json               dropdown lists and aliases
 reports/*.pdf, reports/specs/     exported reports and the details used to make them
 backups/db-<timestamp>/           snapshot of db/ and config/ before each change

@@ -279,7 +279,45 @@ public struct SyncLogEntry: Codable, Sendable, Hashable, Identifiable {
     public var offline: Bool?
     /// Files deleted from the device by the Device Files page.
     public var deleted: [String]? = nil
+    /// Changed files held for the user to accept (file names).
+    public var pendingUpdates: [String]? = nil
+    /// True for a full check (every file downloaded and compared by checksum).
+    public var fullCheck: Bool? = nil
     public var id: String { at + message }
+}
+
+/// One META value that differs between the stored capture and the updated file on the device.
+public struct FieldChange: Codable, Sendable, Hashable {
+    public var key: String
+    public var old: String
+    public var new: String
+}
+
+/// A changed copy of a capture the library already has, held until the user accepts or ignores it.
+/// Nothing in the library changes until it's accepted.
+public struct PendingUpdate: Codable, Sendable, Hashable, Identifiable {
+    public var id: String // first 16 hex chars of the new file's sha256
+    public var sha256: String
+    public var fileName: String
+    public var size: Int
+    public var detectedAt: String
+    /// "sync" (size changed) or "full check" (checksum changed).
+    public var via: String
+    /// File name inside the data folder's incoming/ folder.
+    public var stagedFile: String
+    public var previousCaptureId: String?
+    public var pickupId: String?
+    public var changes: [FieldChange]
+    public var curveChanged: Bool
+}
+
+/// db/updates.json: updates waiting for the user, ones they chose to ignore, and when the last full check ran.
+public struct UpdatesDb: Codable, Sendable, Hashable {
+    public var pending: [PendingUpdate] = []
+    /// fileName -> sha256 values the user chose to ignore, so they aren't offered again.
+    public var dismissed: [String: [String]] = [:]
+    public var lastFullCheckAt: String?
+    public init() {}
 }
 
 public struct IndexEntry: Codable, Sendable, Hashable {
