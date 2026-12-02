@@ -122,7 +122,7 @@ struct ReportDocument {
                     .environment(\.colorScheme, .light)
             }
             VStack(alignment: .leading, spacing: 6) {
-                SectionTitle("Measurements")
+                SectionTitle("Other measurements")
                 SpecTable(rows: measurementRows(v), columns: 2)
             }
             if !v.pickup.notes.isEmpty {
@@ -140,12 +140,17 @@ struct ReportDocument {
         }
     }
 
+    static let keyFigureKeys: Set<MetricKey> = [.resistance, .resistance20C, .inductanceH, .selfResonantHz, .selfResonantPeakDb,
+                                                .loadedResonantHz, .loadedResonantPeakDb, .qUnloaded, .qLoaded]
+
     func measurementRows(_ v: PickupView) -> [(String, String)] {
         var rows: [(String, String)] = []
         for c in [v.bench, v.inGuitar].compactMap({ $0 }) {
             let tag = (v.bench != nil && v.inGuitar != nil) ? (c.inGuitar ? " (in guitar)" : " (bench)") : ""
             for d in Metric.applicable(to: c) where c.metrics[d.key] != nil && d.key != .gauss {
-                if c.inGuitar && v.bench != nil && ![.loadedResonantHz, .loadedResonantPeakDb, .qLoaded].contains(d.key) { continue }
+                // Already in the Key figures table.
+                if Self.keyFigureKeys.contains(d.key) { continue }
+                if c.inGuitar && v.bench != nil { continue }
                 rows.append((d.label + tag, d.format(c.metrics[d.key])))
             }
         }
@@ -378,7 +383,11 @@ struct KeyFiguresTable: View {
     /// DC and inductance come from the bench capture when there is one.
     var source: Capture { view.bench ?? view.primary }
 
-    func fmt(_ k: MetricKey, _ v: Double?) -> String { v == nil ? "—" : Metric.def(k).format(v) }
+    /// The measured DC value has no metric definition of its own, so it borrows the 20 °C one (same unit).
+    func fmt(_ k: MetricKey, _ v: Double?) -> String {
+        guard v != nil else { return "—" }
+        return Metric.def(k == .resistance ? .resistance20C : k).format(v)
+    }
 
     var body: some View {
         let cols = columns
