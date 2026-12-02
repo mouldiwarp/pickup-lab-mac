@@ -1,12 +1,12 @@
-import ToneLabCore
+import PickupLabCore
 import SwiftUI
 
 @main
-struct ToneLabApp: App {
+struct PickupLabApp: App {
     @State private var model = AppModel()
 
     var body: some Scene {
-        WindowGroup("ToneLab", id: "main") {
+        WindowGroup("Pickup Lab", id: "main") {
             RootView()
                 .environment(model)
                 .frame(minWidth: 1050, minHeight: 680)

@@ -1,13 +1,13 @@
 import Foundation
 import Testing
-@testable import ToneLabCore
+@testable import PickupLabCore
 
 /// Opt-in checks against real data and a real device. Read-only: GET /serverFiles and one capture.
-/// Run with: TONELAB_LIVE_HOST=<ip> TONELAB_LIVE_DATA=<data folder> swift test --filter Live
+/// Run with: PICKUPLAB_LIVE_HOST=<ip> PICKUPLAB_LIVE_DATA=<data folder> swift test --filter Live
 @Suite struct LiveTests {
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["TONELAB_LIVE_DATA"] != nil))
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["PICKUPLAB_LIVE_DATA"] != nil))
     func readsExistingData() async throws {
-        let root = DataPaths.resolve(ProcessInfo.processInfo.environment["TONELAB_LIVE_DATA"]!)
+        let root = DataPaths.resolve(ProcessInfo.processInfo.environment["PICKUPLAB_LIVE_DATA"]!)
         let store = Store(paths: DataPaths(root: root))
         let caps = try await store.loadCaptures()
         let picks = try await store.loadPickups()
@@ -16,9 +16,9 @@ import Testing
         #expect(!caps.captures.isEmpty)
     }
 
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["TONELAB_LIVE_HOST"] != nil))
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["PICKUPLAB_LIVE_HOST"] != nil))
     func listsDevice() async throws {
-        let client = DeviceClient(host: ProcessInfo.processInfo.environment["TONELAB_LIVE_HOST"]!)
+        let client = DeviceClient(host: ProcessInfo.processInfo.environment["PICKUPLAB_LIVE_HOST"]!)
         let files = try await client.list()
         print("LIVE device: \(files.count) files")
         #expect(!files.isEmpty)

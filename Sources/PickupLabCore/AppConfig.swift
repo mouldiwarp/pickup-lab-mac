@@ -1,7 +1,7 @@
 import Foundation
 
 /// App configuration. Kept outside the data folder (because it says where the data folder is),
-/// in ~/Library/Application Support/ToneLab/config.json. Every field is editable in Settings.
+/// in ~/Library/Application Support/PickupLab/config.json. Every field is editable in Settings.
 public struct AppConfig: Codable, Sendable, Hashable {
     // Storage
     public var dataRoot: String = AppConfig.defaultDataRoot
@@ -57,7 +57,7 @@ public struct AppConfig: Codable, Sendable, Hashable {
 
     public init() {}
 
-    public static let defaultDataRoot = "~/Documents/ToneLab"
+    public static let defaultDataRoot = "~/Documents/Pickup Lab"
 
     public var deviceBaseDescription: String {
         deviceHost.isEmpty ? "not set" : (devicePort == 80 ? "http://\(deviceHost)" : "http://\(deviceHost):\(devicePort)")
@@ -99,21 +99,10 @@ public struct AppConfig: Codable, Sendable, Hashable {
 public enum AppConfigStore {
     public static var url: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appending(path: "ToneLab/config.json")
-    }
-
-    /// Where settings lived before the app was renamed from Pickup Lab.
-    static var legacyURL: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "PickupLab/config.json")
+        return base.appending(path: "PickupLab/config.json")
     }
 
     public static func load(from url: URL = AppConfigStore.url) -> AppConfig {
-        // One-off move of settings saved under the old name (the old file is left in place).
-        if url == AppConfigStore.url, !FileManager.default.fileExists(atPath: url.path),
-           let old = try? Data(contentsOf: legacyURL) {
-            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? old.write(to: url, options: .atomic)
-        }
         guard let data = try? Data(contentsOf: url) else { return AppConfig() }
         return (try? JSONDecoder().decode(AppConfig.self, from: data)) ?? AppConfig()
     }

@@ -2,24 +2,24 @@
 import PackageDescription
 
 let package = Package(
-    name: "ToneLab",
+    name: "PickupLab",
     platforms: [.macOS(.v15)],
     products: [
-        .executable(name: "ToneLab", targets: ["ToneLab"]),
-        .library(name: "ToneLabCore", targets: ["ToneLabCore"]),
+        .executable(name: "PickupLab", targets: ["PickupLab"]),
+        .library(name: "PickupLabCore", targets: ["PickupLabCore"]),
     ],
     targets: [
         // Pure logic: parsing, device client, sync, storage and analysis. No UI.
-        .target(name: "ToneLabCore"),
+        .target(name: "PickupLabCore"),
         // SwiftUI macOS app.
         .executableTarget(
-            name: "ToneLab",
-            dependencies: ["ToneLabCore"],
+            name: "PickupLab",
+            dependencies: ["PickupLabCore"],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
         .testTarget(
-            name: "ToneLabCoreTests",
-            dependencies: ["ToneLabCore"],
+            name: "PickupLabCoreTests",
+            dependencies: ["PickupLabCore"],
             resources: [.copy("Fixtures")]
         ),
     ]

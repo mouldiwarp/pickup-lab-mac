@@ -1,5 +1,5 @@
 import Charts
-import ToneLabCore
+import PickupLabCore
 import SwiftUI
 
 /// Builds the printed report as fixed-size SwiftUI pages (white paper, brand accents).

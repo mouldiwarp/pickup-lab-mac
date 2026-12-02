@@ -1,4 +1,4 @@
-import ToneLabCore
+import PickupLabCore
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -130,7 +130,7 @@ struct DeviceSettings: View {
                     Text("Off").tag(0)
                     ForEach([1, 2, 5, 10, 15, 30, 60], id: \.self) { Text("Every \($0) min").tag($0) }
                 }
-                Text("While ToneLab is open it checks the analyser's file list and downloads only files it hasn't got. Checks that find nothing new aren't written to the Sync Log.")
+                Text("While Pickup Lab is open it checks the analyser's file list and downloads only files it hasn't got. Checks that find nothing new aren't written to the Sync Log.")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Sync when the app opens", isOn: $c.syncOnLaunch)
                 Toggle("Notify when new captures arrive", isOn: $c.notifyOnNewCaptures)

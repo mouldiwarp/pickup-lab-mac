@@ -1,6 +1,6 @@
 import AppKit
 import Observation
-import ToneLabCore
+import PickupLabCore
 import SwiftUI
 import UserNotifications
 
@@ -164,7 +164,7 @@ final class AppModel {
 
     private func notify(_ r: SyncLogEntry) {
         let c = UNMutableNotificationContent()
-        c.title = "ToneLab"
+        c.title = "Pickup Lab"
         let names = r.newCaptures.compactMap { library.capture($0)?.name }
         c.body = "\(r.newCaptures.count) new capture\(r.newCaptures.count == 1 ? "" : "s"): " + names.prefix(4).joined(separator: ", ")
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: r.at, content: c, trigger: nil))

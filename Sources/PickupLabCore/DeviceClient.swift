@@ -75,7 +75,7 @@ public struct DeviceClient: Sendable {
         try Self.assertAllowed("/" + name) // same shape rules as a capture download
         guard !host.isEmpty, let nwPort = NWEndpoint.Port(rawValue: UInt16(clamping: port)) else { throw DeviceError.noHost }
         let body = "delete=" + Self.formEncode(name)
-        let request = "POST \(Self.deletePath) HTTP/1.0\r\nHost: \(host)\r\nUser-Agent: ToneLab\r\n"
+        let request = "POST \(Self.deletePath) HTTP/1.0\r\nHost: \(host)\r\nUser-Agent: PickupLab\r\n"
             + "Content-Type: application/x-www-form-urlencoded\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n" + body
         let raw = try await RawHTTP.exchange(host: host, port: nwPort, request: Data(request.utf8), timeout: downloadTimeout,
                                              label: "delete \(name)")
@@ -123,7 +123,7 @@ public struct DeviceClient: Sendable {
     func get(_ path: String, timeout: Double) async throws -> Data {
         try Self.assertAllowed(path)
         guard !host.isEmpty, let nwPort = NWEndpoint.Port(rawValue: UInt16(clamping: port)) else { throw DeviceError.noHost }
-        let request = "GET \(path) HTTP/1.0\r\nHost: \(host)\r\nUser-Agent: ToneLab\r\nAccept: */*\r\nConnection: close\r\n\r\n"
+        let request = "GET \(path) HTTP/1.0\r\nHost: \(host)\r\nUser-Agent: PickupLab\r\nAccept: */*\r\nConnection: close\r\n\r\n"
         let raw = try await RawHTTP.exchange(host: host, port: nwPort, request: Data(request.utf8), timeout: timeout, label: path)
         return try RawHTTP.parseResponse(raw, label: path)
     }
@@ -134,9 +134,9 @@ enum RawHTTP {
     static func explain(_ err: NWError) -> String {
         switch err {
         case .posix(let code) where code == .ENETDOWN || code == .EHOSTUNREACH:
-            return "macOS may be blocking local network access. Allow ToneLab in System Settings > Privacy & Security > Local Network, then sync again."
+            return "macOS may be blocking local network access. Allow Pickup Lab in System Settings > Privacy & Security > Local Network, then sync again."
         case .dns(let code) where code == -65570: // kDNSServiceErr_PolicyDenied
-            return "macOS is blocking local network access. Allow ToneLab in System Settings > Privacy & Security > Local Network, then sync again."
+            return "macOS is blocking local network access. Allow Pickup Lab in System Settings > Privacy & Security > Local Network, then sync again."
         case .posix(.ECONNREFUSED):
             return "The device refused the connection. Check the address and port."
         case .posix(.ETIMEDOUT):
@@ -151,7 +151,7 @@ enum RawHTTP {
         let conn = NWConnection(host: NWEndpoint.Host(host), port: port, using: .tcp)
         let box = ResultBox()
         let reader = Reader(conn: conn, box: box)
-        let queue = DispatchQueue(label: "tonelab.device")
+        let queue = DispatchQueue(label: "pickuplab.device")
 
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Data, Error>) in
