@@ -1,0 +1,137 @@
+# Pickup Lab
+
+A native macOS app for guitar pickup makers who measure their pickups with a **Tonefinder** analyser.
+It pulls new capture files off the analyser over your local network, keeps untouched backups of every raw file,
+and gives you a searchable library, side-by-side comparisons, some creative exploration tools and a
+branded PDF report you can ship with a build.
+
+> Pickup Lab is an independent project. It is not affiliated with or endorsed by the makers of the Tonefinder.
+
+## Features
+
+- **Sync, read-only.** Only files that are new or changed are downloaded. Same-name re-measurements are kept as new versions, never overwritten.
+- **Library.** A card per pickup with a mini frequency response, Tone DNA radar and key figures.
+  - Filter by bench or in-guitar, pickup type, position, magnet and wire gauge.
+  - Query bar for metric ranges, e.g. `humbucker L>5 R<9k fres:2k-3k bright>=50 alnico`.
+- **In-guitar captures are highlighted.** Files named `G_…` (configurable), or flagged by the device as a guitar test, get an amber badge. They are always treated as loaded.
+- **Pickup detail.**
+  - Loaded and unloaded Bode plots, all metrics with units, and test-integrity chips.
+  - Construction fields from standardised, editable dropdowns.
+  - Capture history.
+- **Compare.** Up to 6 pickups, with options to normalise at 1 kHz and show the difference against a reference.
+- **Explore.**
+  - **Tone Map:** any metric against any other.
+  - **Find Similar:** curve and metric distance.
+  - **Sound Target:** rank pickups against DNA sliders.
+  - **Load Simulator:** an RLC model with cable, pots, tone cap and amp input.
+  - **Neck/Bridge Pairing:** suggests matched pairs.
+- **Reports.** 1–3 pickups, exported as an A4 or US Letter PDF. Includes a cover, a page per pickup, a comparison, an "in a typical guitar" model and a glossary. Company name, logo, footer and sign-off are set in Settings.
+- **Estimated Tone DNA.** When the analyser leaves the Tone DNA ratings blank, they are estimated from the measured response and clearly marked "est.".
+
+## Device safety
+
+Pickup Lab never changes anything on the analyser. The device client is GET-only, and an allow-list limits it to two requests:
+
+- `GET /serverFiles`: the file list
+- `GET /<name>.txt`: a single capture file
+
+Any other request is refused in code, which covers the device's delete, reset, upgrade, OTA and date-sync pages.
+
+The analyser's web login is checked only in the browser, so Pickup Lab sends no credentials.
+
+Some capture names contain `#` (e.g. `GIBSON_BURST2_#1.txt`). The device only serves these when `#` is sent literally, so Pickup Lab speaks plain HTTP/1.0 over a socket instead of using URL APIs.
+
+## Requirements
+
+- macOS 15 or later
+- Xcode 26 / Swift 6.2 to build
+
+## Build and run
+
+```sh
+swift build                 # debug build
+swift test                  # unit tests (no device needed)
+scripts/build-app.sh        # universal, ad-hoc signed app in dist/Pickup Lab.app
+open "dist/Pickup Lab.app"
+```
+
+On first run, open **Settings (⌘,) > Device** and enter the analyser's IP address (shown on its screen), then press **Sync now**.
+
+macOS will ask for two permissions:
+- **Documents** access, if your data folder is in Documents
+- **Local Network** access, needed to reach the analyser
+
+If sync reports "Network is down", allow Pickup Lab in **System Settings > Privacy & Security > Local Network**.
+
+Ad-hoc signed builds get a new identity on every build, so macOS may ask for these permissions again after each rebuild. Signing with a stable identity (below) avoids that.
+
+Optional live checks against a real device or data folder (read-only):
+
+```sh
+PICKUPLAB_LIVE_HOST=192.168.1.50 PICKUPLAB_LIVE_DATA="~/Documents/Pickup Lab" swift test --filter Live
+```
+
+## Settings
+
+| Tab | What you can set |
+| --- | --- |
+| Storage | Data folder, plus optional separate raw, reports and backups folders; number of backups to keep |
+| Device | Address, port, test connection, timeouts, retries, delay between downloads, auto-sync interval, sync on launch, notifications |
+| Captures | In-guitar name prefixes, whether to trust the device's guitar-test flag, re-apply the rule |
+| Reports | Company name, logo, footer, sign-off, paper size, open the PDF after export |
+| Load model | Default cable capacitance, pots, tone cap and amp input for the "typical guitar" model |
+| Dropdowns | Edit the construction lists: add, rename, reorder, archive, aliases for device values |
+| Maintenance | Import `.txt` files, rebuild from raw backups, restore a backup |
+
+App settings are stored in `~/Library/Application Support/PickupLab/config.json`. Everything else lives in the data folder.
+
+## Data layout
+
+Default data folder: `~/Documents/Pickup Lab`
+
+```
+raw/YYYY-MM-DD/NAME__<sha8>.txt   untouched copies of every downloaded file
+db/captures.json                  parsed captures (can be rebuilt from raw/)
+db/pickups.json                   your pickups: grouping, construction details, notes, tags
+db/sync-log.json                  one entry per sync
+config/options.json               dropdown lists and aliases
+reports/*.pdf, reports/specs/     exported reports and the details used to make them
+backups/db-<timestamp>/           snapshot of db/ and config/ before each change
+```
+
+All files are plain JSON written atomically.
+
+## Signing and notarisation
+
+To distribute outside your own Mac you need an Apple Developer account and a **Developer ID Application** certificate.
+
+```sh
+# one-off: store notary credentials in the keychain
+xcrun notarytool store-credentials pickuplab --apple-id <apple-id> --team-id <TEAMID>
+
+# sign with hardened runtime, notarise and staple
+SIGN_IDENTITY="Developer ID Application: <Name> (<TEAMID>)" \
+NOTARY_PROFILE=pickuplab \
+BUNDLE_ID=com.yourdomain.pickuplab \
+VERSION=1.0.0 \
+scripts/build-app.sh
+```
+
+This produces a stapled `dist/Pickup Lab.app` and `dist/PickupLab-<version>.zip` ready to publish (e.g. as a GitHub release).
+
+You can also set `ICON=path/to/1024px.png` to build an app icon.
+
+The app is not sandboxed, so it can use data folders anywhere you choose. For the Mac App Store you would enable App Sandbox with `network.client` and `files.user-selected.read-write`. You would also store security-scoped bookmarks for custom folders.
+
+## Project layout
+
+```
+Sources/PickupLabCore/   parsing, device client, sync, storage, analysis (no UI)
+Sources/PickupLab/       SwiftUI app: library, explore tools, reports, settings
+Tests/                   swift-testing suite with sample captures
+scripts/build-app.sh     bundle, sign, notarise
+```
+
+## License
+
+MIT. See [LICENSE](LICENSE).

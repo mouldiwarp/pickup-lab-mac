@@ -1,0 +1,276 @@
+import Foundation
+import Testing
+@testable import PickupLabCore
+
+func fixture(_ name: String) throws -> Data {
+    let url = try #require(Bundle.module.url(forResource: name, withExtension: nil, subdirectory: "Fixtures"))
+    return try Data(contentsOf: url)
+}
+
+func fixtureText(_ name: String) throws -> String { String(decoding: try fixture(name), as: UTF8.self) }
+
+func tempRoot() -> URL {
+    let u = FileManager.default.temporaryDirectory.appending(path: "pickuplab-test-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+    return u
+}
+
+@Suite struct ParserTests {
+    @Test func benchCapture() throws {
+        let p = try TonefinderParser.parse(fixtureText("PAF_BRIDGE.txt"))
+        #expect(p.name == "PAF_BRIDGE")
+        #expect(p.measuredAt == "2026-12-01T22:00:55")
+        #expect(p.hasUnloaded && p.hasLoaded)
+        #expect(p.data.freq.count > 300)
+        #expect(p.metrics.inductanceH != nil)
+        #expect(p.deviceConstruction["magnetType"] == "ALNICO 2")
+        #expect(!InGuitarRule().matches(fileName: "PAF_BRIDGE.txt", integrity: p.integrity))
+    }
+
+    @Test func inGuitarCapture() throws {
+        let p = try TonefinderParser.parse(fixtureText("G_PAF.txt"))
+        #expect(!p.hasUnloaded)
+        #expect(p.hasLoaded)
+        #expect(p.integrity.contains("[P2]GUITAR TEST AS LOADED"))
+        #expect(InGuitarRule().matches(fileName: "G_PAF.txt", integrity: p.integrity))
+        #expect(InGuitarRule(prefixes: [], honourDeviceFlag: true).matches(fileName: "x.txt", integrity: p.integrity))
+        #expect(!InGuitarRule(prefixes: [], honourDeviceFlag: false).matches(fileName: "G_PAF.txt", integrity: p.integrity))
+    }
+
+    @Test func hashInNameIsBenchNotGuitar() throws {
+        let p = try TonefinderParser.parse(fixtureText("GIBSON_BURST2_#1.txt"))
+        #expect(p.name == "GIBSON_BURST2_#1")
+        #expect(p.hasUnloaded)
+        #expect(!InGuitarRule().matches(fileName: "GIBSON_BURST2_#1.txt", integrity: p.integrity))
+    }
+
+    @Test func rejectsNonCapture() {
+        #expect(throws: ParseError.self) { try TonefinderParser.parse("hello\nworld") }
+    }
+
+    @Test func listing() throws {
+        let files = ListingParser.parse(try fixtureText("serverFiles.html"))
+        #expect(files.count >= 20)
+        #expect(files.contains { $0.name == "GIBSON_BURST2_#1.txt" && $0.size > 0 })
+        #expect(files.allSatisfy { $0.name.hasSuffix(".txt") })
+    }
+}
+
+@Suite struct DeviceSafetyTests {
+    @Test func allowList() throws {
+        try DeviceClient.assertAllowed("/serverFiles")
+        try DeviceClient.assertAllowed("/G_PAF.txt")
+        try DeviceClient.assertAllowed("/GIBSON_BURST2_#1.txt")
+        for bad in ["/", "/serverMenu", "/delete?file=x.txt", "/reset", "/syncDateTime", "/update", "/../x.txt", "/a/b.txt",
+                    "/x.txt?delete=1", "/x.txt\r\nX: y", "/serverFiles2"] {
+            #expect(throws: DeviceError.self, "should refuse \(bad)") { try DeviceClient.assertAllowed(bad) }
+        }
+    }
+
+    @Test func cleanHost() {
+        #expect(DeviceClient.cleanHost(" http://192.168.1.20/ ") == "192.168.1.20")
+        #expect(DeviceClient.cleanHost("192.168.1.20:8080") == "192.168.1.20")
+        #expect(DeviceClient.cleanHost("tonefinder.local") == "tonefinder.local")
+    }
+
+    @Test func httpParsing() throws {
+        let plain = Data("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 5\r\n\r\nhello".utf8)
+        #expect(try RawHTTP.parseResponse(plain, label: "x") == Data("hello".utf8))
+        let chunked = Data("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n".utf8)
+        #expect(try RawHTTP.parseResponse(chunked, label: "x") == Data("hello world".utf8))
+        let notFound = Data("HTTP/1.1 404 Not Found\r\n\r\n".utf8)
+        #expect(throws: DeviceError.http(404, "x")) { try RawHTTP.parseResponse(notFound, label: "x") }
+    }
+}
+
+/// In-memory device double.
+final class FakeDevice: DeviceSource, @unchecked Sendable {
+    var files: [String: Data]
+    var downloads: [String] = []
+    var offline = false
+    init(_ files: [String: Data]) { self.files = files }
+    func list() async throws -> [DeviceFile] {
+        if offline { throw DeviceError.connection("offline") }
+        return files.map { DeviceFile(name: $0.key, size: $0.value.count) }.sorted { $0.name < $1.name }
+    }
+    func download(_ name: String) async throws -> Data {
+        downloads.append(name)
+        return files[name]!
+    }
+}
+
+@Suite struct SyncTests {
+    @Test func incrementalAndVersioned() async throws {
+        let root = tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = Store(paths: DataPaths(root: root))
+        let dev = FakeDevice([
+            "G_PAF.txt": try fixture("G_PAF.txt"),
+            "PAF_BRIDGE.txt": try fixture("PAF_BRIDGE.txt"),
+            "GIBSON_BURST2_#1.txt": try fixture("GIBSON_BURST2_#1.txt"),
+        ])
+
+        let r1 = await store.sync(from: dev)
+        #expect(r1.ok)
+        #expect(r1.newCaptures.count == 3)
+        #expect(r1.message == "3 new, 0 unchanged")
+        let caps = try await store.loadCaptures()
+        #expect(caps.captures.count == 3)
+        #expect(caps.captures.first { $0.fileName == "G_PAF.txt" }?.inGuitar == true)
+        #expect(caps.captures.first { $0.fileName == "GIBSON_BURST2_#1.txt" }?.inGuitar == false)
+        for c in caps.captures {
+            #expect(FileManager.default.fileExists(atPath: DataPaths(root: root).rawFile(c.rawPath).path))
+        }
+
+        // Second sync: nothing downloaded.
+        dev.downloads = []
+        let r2 = await store.sync(from: dev)
+        #expect(dev.downloads.isEmpty)
+        #expect(r2.message == "0 new, 3 unchanged")
+
+        // Changed file on the device: one download, new version linked to the old one, same pickup.
+        dev.files["PAF_BRIDGE.txt"]! += Data("\n".utf8)
+        let r3 = await store.sync(from: dev)
+        #expect(dev.downloads == ["PAF_BRIDGE.txt"])
+        #expect(r3.newCaptures.count == 1)
+        let after = try await store.loadCaptures()
+        let v = after.captures.filter { $0.fileName == "PAF_BRIDGE.txt" }.sorted { $0.version < $1.version }
+        #expect(v.count == 2)
+        #expect(v[1].version == 2 && v[1].previousId == v[0].id && v[1].pickupId == v[0].pickupId)
+
+        // Offline is reported, not thrown.
+        dev.offline = true
+        let r4 = await store.sync(from: dev)
+        #expect(r4.offline == true && !r4.ok)
+
+        // Backups were taken and the log is newest first.
+        #expect(await !store.listBackups().isEmpty)
+        let log = try await store.loadSyncLog()
+        #expect(log.count == 4 && log[0].offline == true)
+    }
+
+    @Test func reimportKeepsGroupingAndMerge() async throws {
+        let root = tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = Store(paths: DataPaths(root: root))
+        let dev = FakeDevice(["G_PAF.txt": try fixture("G_PAF.txt"), "PAF_BRIDGE.txt": try fixture("PAF_BRIDGE.txt")])
+        _ = await store.sync(from: dev)
+        var picks = try await store.loadPickups()
+        #expect(picks.pickups.count == 2)
+
+        let lib = Library(captures: try await store.loadCaptures().captures, pickups: picks.pickups, options: Options.defaults, syncLog: [])
+        #expect(lib.suggestions.count == 1)
+
+        try await store.mergePickups(into: "paf-bridge", from: "g-paf")
+        picks = try await store.loadPickups()
+        #expect(picks.pickups.count == 1 && picks.pickups[0].captureIds.count == 2)
+
+        let r = try await store.reimportFromRaw(rule: InGuitarRule())
+        #expect(r.files == 2 && r.captures == 2 && r.errors == 0)
+        picks = try await store.loadPickups()
+        #expect(picks.pickups.count == 1 && picks.pickups[0].captureIds.count == 2)
+        let caps = try await store.loadCaptures()
+        #expect(caps.captures.allSatisfy { $0.pickupId == "paf-bridge" })
+    }
+
+    @Test func backupRotation() async throws {
+        let root = tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = Store(paths: DataPaths(root: root), backupsToKeep: 3)
+        try await store.saveOptions(Options.defaults)
+        for i in 0..<6 { try await store.snapshot(reason: "test \(i)") }
+        #expect(await store.listBackups().count == 3)
+    }
+}
+
+@Suite struct AnalysisTests {
+    func captures() throws -> [Capture] {
+        var caps = CapturesDb(), picks = PickupsDb()
+        let paths = DataPaths(root: tempRoot())
+        for f in ["G_PAF.txt", "PAF_BRIDGE.txt", "GIBSON_BURST2_#1.txt", "SEYMOUR_-_JB.txt"] {
+            try Sync.importBytes(try fixture(f), fileName: f, deviceSize: 1, caps: &caps, picks: &picks, paths: paths, rule: InGuitarRule())
+        }
+        return caps.captures
+    }
+
+    @Test func logGrid() {
+        let g = Curves.logGrid(100, 10000, 3)
+        #expect(abs(g[0] - 100) < 1e-9 && abs(g[1] - 1000) < 1e-6 && abs(g[2] - 10000) < 1e-6)
+    }
+
+    @Test func dnaAndSimilarity() throws {
+        let caps = try captures()
+        let model = DnaModel.fit(caps)
+        #expect(model.kind == .heuristic) // fewer than 4 reference captures here
+        for c in caps {
+            let e = model.effective(c)
+            for a in DnaAxis.allCases { #expect((0...100).contains(e.dna[a])) }
+        }
+        let dna = Dictionary(uniqueKeysWithValues: caps.map { ($0.id, model.effective($0).dna) })
+        let gpaf = caps.first { $0.fileName == "G_PAF.txt" }!
+        let hits = Similarity.findSimilar(gpaf, pool: caps, dna: dna)
+        #expect(hits.count == 3)
+        #expect(hits.allSatisfy { (0...100).contains($0.score) })
+    }
+
+    @Test func rlc() {
+        let r = RlcModel.simulate(r: 8000, l: 4.5, cPf: 120, load: .standard)
+        #expect(r.peakHz > 2000 && r.peakHz < 8000)
+        let darker = RlcModel.simulate(r: 8000, l: 4.5, cPf: 120,
+                                       load: LoadParams(cablePf: 1000, volumeKohm: 250, toneKohm: 250, toneCapNf: 22, ampInputKohm: 1000))
+        #expect(darker.peakHz < r.peakHz)
+        #expect(RlcModel.toneKnobToKohm(10, potKohm: 500) == 500)
+        #expect(RlcModel.toneKnobToKohm(0, potKohm: 500) == 0.1)
+    }
+
+    @Test func queryLanguage() throws {
+        let caps = try captures()
+        var picks: [Pickup] = []
+        for c in caps {
+            var p = Sync.newPickup(name: c.name, existing: picks)
+            p.captureIds = [c.id]
+            picks.append(p)
+        }
+        let fixed = caps.enumerated().map { i, c -> Capture in var c = c; c.pickupId = picks[i].id; return c }
+        let lib = Library(captures: fixed, pickups: picks, options: Options.defaults, syncLog: [])
+        #expect(lib.views.count == 4)
+        #expect(lib.views.filter(Query.compile("in-guitar").pred).count == 1)
+        #expect(lib.views.filter(Query.compile("alnico").pred).count == 4)
+        #expect(lib.views.filter(Query.compile("L>0 R:1k-50k").pred).count == 4)
+        #expect(Query.compile("zz>3").errors.count == 1)
+        #expect(Query.compile("fres:abc-def").errors.count == 1)
+        let jb = lib.views.first { $0.name == "SEYMOUR_-_JB" }!
+        #expect(jb.field("magnetType") == "Alnico 5")
+        #expect(jb.field("wireAWG") == "44 AWG")
+        #expect(jb.field("pickupType") == "Humbucker")
+    }
+
+    @Test func positionInference() {
+        #expect(Options.inferPosition("P90 NECK") == "Neck")
+        #expect(Options.inferPosition(nil, "TESLA_HB_BRIDGE") == "Bridge")
+        #expect(Options.inferPosition("NECKLACE") == nil)
+    }
+
+    @Test func pairing() {
+        let n = Pairing.Candidate(id: "n", position: "Neck", inductanceH: 3.5, dna: ToneDna(brightness: 40, clarity: 50, compression: 50, attack: 50, body: 70))
+        let b = Pairing.Candidate(id: "b", position: "Bridge", inductanceH: 4.5, dna: ToneDna(brightness: 65, clarity: 50, compression: 55, attack: 60, body: 45))
+        let s = Pairing.suggest([n, b])
+        #expect(s.count == 1 && s[0].score > 70 && s[0].notes.contains("Balanced output"))
+    }
+
+    @Test func configRoundTripAndPaths() throws {
+        var cfg = AppConfig()
+        cfg.deviceHost = "10.0.0.5"
+        cfg.rawFolder = "/tmp/rawx"
+        let url = tempRoot().appending(path: "config.json")
+        try AppConfigStore.save(cfg, to: url)
+        let back = AppConfigStore.load(from: url)
+        #expect(back == cfg)
+        let p = DataPaths(back)
+        #expect(p.rawFile("raw/2026-01-01/x__abc.txt").path == "/tmp/rawx/2026-01-01/x__abc.txt")
+        // Missing keys fall back to defaults.
+        try Data(#"{"deviceHost":"1.2.3.4"}"#.utf8).write(to: url)
+        let partial = AppConfigStore.load(from: url)
+        #expect(partial.deviceHost == "1.2.3.4" && partial.autoSyncMinutes == 10)
+    }
+}

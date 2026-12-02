@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# Builds PickupLab.app into dist/.
+#
+#   scripts/build-app.sh                       ad-hoc signed (runs on this Mac)
+#   SIGN_IDENTITY="Developer ID Application: Name (TEAMID)" scripts/build-app.sh
+#                                              Developer ID + hardened runtime, ready to notarize
+#   NOTARY_PROFILE=pickuplab SIGN_IDENTITY=... scripts/build-app.sh
+#                                              ... and notarize + staple (see README)
+#
+# Optional: BUNDLE_ID, VERSION, BUILD_NUMBER, ICON (path to a 1024x1024 PNG).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+APP_NAME="Pickup Lab"
+EXEC="PickupLab"
+BUNDLE_ID="${BUNDLE_ID:-io.github.pickuplab.PickupLab}"
+VERSION="${VERSION:-$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || true)}"
+VERSION="${VERSION:-0.1.0}"
+BUILD_NUMBER="${BUILD_NUMBER:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}"
+ICON="${ICON:-Resources/AppIcon.png}"
+
+echo "==> Building release binary"
+swift build -c release --arch arm64 --arch x86_64 --product "$EXEC" 2>/dev/null \
+  || swift build -c release --product "$EXEC"
+BIN="$(swift build -c release --show-bin-path 2>/dev/null)/$EXEC"
+[[ -x "$BIN" ]] || BIN="$(find .build -path '*Release*' -name "$EXEC" -type f -perm -111 | head -1)"
+[[ -x "$BIN" ]] || { echo "Could not find built binary"; exit 1; }
+
+APP="dist/$APP_NAME.app"
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp "$BIN" "$APP/Contents/MacOS/$EXEC"
+
+ICON_KEY=""
+if [[ -f "$ICON" ]]; then
+  echo "==> Making icon from $ICON"
+  SET="$(mktemp -d)/AppIcon.iconset"; mkdir -p "$SET"
+  for s in 16 32 128 256 512; do
+    sips -z $s $s "$ICON" --out "$SET/icon_${s}x${s}.png" >/dev/null
+    sips -z $((s*2)) $((s*2)) "$ICON" --out "$SET/icon_${s}x${s}@2x.png" >/dev/null
+  done
+  iconutil -c icns "$SET" -o "$APP/Contents/Resources/AppIcon.icns"
+  ICON_KEY="<key>CFBundleIconFile</key><string>AppIcon</string>"
+fi
+
+cat > "$APP/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>$APP_NAME</string>
+  <key>CFBundleDisplayName</key><string>$APP_NAME</string>
+  <key>CFBundleExecutable</key><string>$EXEC</string>
+  <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>$VERSION</string>
+  <key>CFBundleVersion</key><string>$BUILD_NUMBER</string>
+  <key>LSMinimumSystemVersion</key><string>15.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Pickup Lab reads capture files from your Tonefinder analyser on the local network. It only downloads; it never changes anything on the device.</string>
+  <key>NSHumanReadableCopyright</key><string>MIT licensed. Pickup Lab contributors.</string>
+  $ICON_KEY
+</dict>
+</plist>
+PLIST
+
+if [[ -n "${SIGN_IDENTITY:-}" ]]; then
+  echo "==> Signing with: $SIGN_IDENTITY (hardened runtime)"
+  codesign --force --timestamp --options runtime \
+    --entitlements Resources/PickupLab.entitlements \
+    --sign "$SIGN_IDENTITY" "$APP"
+else
+  echo "==> Ad-hoc signing (local use only; set SIGN_IDENTITY to distribute)"
+  codesign --force --sign - "$APP"
+fi
+codesign --verify --strict --verbose=1 "$APP"
+
+if [[ -n "${NOTARY_PROFILE:-}" ]]; then
+  [[ -n "${SIGN_IDENTITY:-}" ]] || { echo "Notarization needs SIGN_IDENTITY"; exit 1; }
+  echo "==> Notarizing (profile: $NOTARY_PROFILE)"
+  ZIP="dist/PickupLab-$VERSION.zip"
+  ditto -c -k --keepParent "$APP" "$ZIP"
+  xcrun notarytool submit "$ZIP" --keychain-profile "$NOTARY_PROFILE" --wait
+  xcrun stapler staple "$APP"
+  rm -f "$ZIP"
+  ditto -c -k --keepParent "$APP" "$ZIP"
+  spctl --assess --type execute --verbose "$APP"
+  echo "==> Notarized: $ZIP"
+fi
+
+echo "==> Built $APP ($VERSION build $BUILD_NUMBER)"

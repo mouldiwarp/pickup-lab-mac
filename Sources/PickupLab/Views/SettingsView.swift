@@ -1,0 +1,347 @@
+import PickupLabCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct SettingsView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        TabView {
+            StorageSettings().tabItem { Label("Storage", systemImage: "externaldrive") }
+            DeviceSettings().tabItem { Label("Device", systemImage: "antenna.radiowaves.left.and.right") }
+            CaptureRuleSettings().tabItem { Label("Captures", systemImage: "guitars") }
+            ReportSettings().tabItem { Label("Reports", systemImage: "doc.richtext") }
+            LoadSettings().tabItem { Label("Load model", systemImage: "cable.connector") }
+            OptionsEditor().tabItem { Label("Dropdowns", systemImage: "list.bullet.rectangle") }
+            MaintenanceSettings().tabItem { Label("Maintenance", systemImage: "wrench.and.screwdriver") }
+        }
+        .frame(width: 720, height: 560)
+        .scenePadding()
+    }
+}
+
+/// Edits a copy of the config and saves it on commit, so typing doesn't restart sync or move folders per keystroke.
+struct ConfigForm<Content: View>: View {
+    @Environment(AppModel.self) private var model
+    @State private var draft = AppConfig()
+    @State private var loaded = false
+    var footer: String?
+    @ViewBuilder var content: (Binding<AppConfig>) -> Content
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Form { content($draft) }
+                .formStyle(.grouped)
+            HStack {
+                if let footer { Text(footer).font(.caption).foregroundStyle(.secondary) }
+                Spacer()
+                Button("Revert") { draft = model.config }.disabled(draft == model.config)
+                Button("Apply") { model.config = draft; model.saveConfig() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(draft == model.config)
+            }
+            .padding(.top, 8)
+        }
+        .onAppear { if !loaded { draft = model.config; loaded = true } }
+        .onChange(of: model.config) { _, new in draft = new }
+    }
+}
+
+struct FolderField: View {
+    var title: String
+    @Binding var path: String
+    var placeholder: String
+    var body: some View {
+        LabeledContent(title) {
+            HStack {
+                TextField("", text: $path, prompt: Text(placeholder)).textFieldStyle(.roundedBorder)
+                Button("Choose…") {
+                    let p = NSOpenPanel()
+                    p.canChooseFiles = false
+                    p.canChooseDirectories = true
+                    p.canCreateDirectories = true
+                    if p.runModal() == .OK, let u = p.url { path = (u.path as NSString).abbreviatingWithTildeInPath }
+                }
+                if !path.isEmpty && path != placeholder {
+                    Button { path = "" } label: { Image(systemName: "arrow.uturn.backward") }.help("Use default").buttonStyle(.borderless)
+                }
+            }
+        }
+    }
+}
+
+struct StorageSettings: View {
+    @Environment(AppModel.self) private var model
+    var body: some View {
+        ConfigForm(footer: "Settings file: \((AppConfigStore.url.path as NSString).abbreviatingWithTildeInPath)") { $c in
+            SwiftUI.Section {
+                FolderField(title: "Data folder", path: $c.dataRoot, placeholder: AppConfig.defaultDataRoot)
+            } header: { Text("Library") } footer: {
+                Text("Holds db/ (captures, pickups, sync log) and config/ (dropdown lists). Changing it switches library; it does not move existing files.")
+            }
+            SwiftUI.Section {
+                FolderField(title: "Raw captures", path: $c.rawFolder, placeholder: "Data folder/raw")
+                FolderField(title: "Reports (PDF)", path: $c.reportsFolder, placeholder: "Data folder/reports")
+                FolderField(title: "Backups", path: $c.backupsFolder, placeholder: "Data folder/backups")
+                Stepper("Keep \(c.backupsToKeep) backups", value: $c.backupsToKeep, in: 1...500)
+            } header: { Text("Locations (optional overrides)") } footer: {
+                Text("Raw captures are the untouched files from the device, filed by date, and are never overwritten. A snapshot of db/ and config/ is taken before every change.")
+            }
+            SwiftUI.Section {
+                HStack {
+                    Button("Show data folder") { model.reveal(DataPaths(c).root) }
+                    Button("Show raw captures") { model.reveal(DataPaths(c).raw) }
+                    Button("Show reports") { model.reveal(DataPaths(c).reports) }
+                }
+            }
+        }
+    }
+}
+
+struct DeviceSettings: View {
+    @Environment(AppModel.self) private var model
+    var body: some View {
+        ConfigForm(footer: nil) { $c in
+            SwiftUI.Section {
+                TextField("Address", text: $c.deviceHost, prompt: Text("e.g. 192.168.1.50 or tonefinder.local"))
+                TextField("Port", value: $c.devicePort, format: .number.grouping(.never))
+                HStack {
+                    Button("Test connection") {
+                        let saved = model.config
+                        model.config = c
+                        Task { await model.testConnection(); model.config = saved }
+                    }
+                    .disabled(DeviceClient.cleanHost(c.deviceHost).isEmpty)
+                    if let t = model.connectionTest {
+                        Text(t).font(.caption).foregroundStyle(t.hasPrefix("Connected") ? Theme.ok : t.hasPrefix("Failed") ? .orange : .secondary)
+                    }
+                }
+            } header: { Text("Tonefinder") } footer: {
+                Text("Read-only. The app only ever requests the file list (/serverFiles) and individual .txt captures. It never calls the device's delete, reset, upgrade or clock pages, and needs no password (the device login is only a browser-side check).")
+            }
+            SwiftUI.Section("Timing") {
+                LabeledContent("List timeout") { Stepper("\(Int(c.listTimeoutSeconds)) s", value: $c.listTimeoutSeconds, in: 1...60) }
+                LabeledContent("Download timeout") { Stepper("\(Int(c.downloadTimeoutSeconds)) s", value: $c.downloadTimeoutSeconds, in: 2...120) }
+                LabeledContent("Retries per file") { Stepper("\(c.retries)", value: $c.retries, in: 0...5) }
+                LabeledContent("Pause between downloads") { Stepper("\(c.delayBetweenDownloadsMs) ms", value: $c.delayBetweenDownloadsMs, in: 0...5000, step: 100) }
+            }
+            SwiftUI.Section("Sync") {
+                Picker("Auto-sync", selection: $c.autoSyncMinutes) {
+                    Text("Off").tag(0)
+                    ForEach([1, 2, 5, 10, 15, 30, 60], id: \.self) { Text("Every \($0) min").tag($0) }
+                }
+                Toggle("Sync when the app opens", isOn: $c.syncOnLaunch)
+                Toggle("Notify when new captures arrive", isOn: $c.notifyOnNewCaptures)
+            }
+        }
+    }
+}
+
+struct CaptureRuleSettings: View {
+    @Environment(AppModel.self) private var model
+    var body: some View {
+        ConfigForm(footer: nil) { $c in
+            SwiftUI.Section {
+                TextField("Name prefixes", text: Binding(
+                    get: { c.inGuitar.prefixes.joined(separator: ", ") },
+                    set: { $c.inGuitar.prefixes.wrappedValue = $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }),
+                    prompt: Text("G_, G-"))
+                Toggle("Also use the device's GUITAR TEST flag", isOn: $c.inGuitar.honourDeviceFlag)
+                Button("Re-apply rule to existing captures") { Task { await model.reapplyInGuitar() } }
+            } header: { Text("In-guitar captures") } footer: {
+                Text("Captures whose file name starts with one of these prefixes (case-insensitive) are treated as measured inside a guitar: always loaded, no unloaded sweep, highlighted in amber. Apply first, then re-apply to update existing captures.")
+            }
+        }
+    }
+}
+
+struct ReportSettings: View {
+    var body: some View {
+        ConfigForm(footer: nil) { $c in
+            SwiftUI.Section("Branding") {
+                TextField("Company name", text: $c.companyName, prompt: Text("Shown on the cover and footer"))
+                LabeledContent("Logo") {
+                    HStack {
+                        TextField("", text: $c.logoPath, prompt: Text("PNG, JPEG or PDF")).textFieldStyle(.roundedBorder)
+                        Button("Choose…") {
+                            let p = NSOpenPanel()
+                            p.allowedContentTypes = [.png, .jpeg, .pdf, .tiff]
+                            if p.runModal() == .OK, let u = p.url { $c.logoPath.wrappedValue = (u.path as NSString).abbreviatingWithTildeInPath }
+                        }
+                    }
+                }
+                if let img = c.logoPath.isEmpty ? nil : NSImage(contentsOf: DataPaths.resolve(c.logoPath)) {
+                    Image(nsImage: img).resizable().scaledToFit().frame(height: 60)
+                        .padding(8).background(Color(hex: 0x121212), in: RoundedRectangle(cornerRadius: 6))
+                }
+                TextField("Footer text", text: $c.reportFooter)
+                TextField("Sign-off line", text: $c.reportSignOff, prompt: Text("e.g. Measured and voiced by …"))
+            }
+            SwiftUI.Section("Output") {
+                Picker("Paper", selection: $c.paper) { ForEach(AppConfig.Paper.allCases) { Text($0.label).tag($0) } }
+                Toggle("Open the PDF after export", isOn: $c.openPdfAfterExport)
+            }
+        }
+    }
+}
+
+struct LoadSettings: View {
+    var body: some View {
+        ConfigForm(footer: "Used by the Load Simulator and the report's \"In a typical guitar\" page.") { $c in
+            SwiftUI.Section("Standard guitar load") {
+                LabeledContent("Cable capacitance") { Stepper("\(Int(c.load.cablePf)) pF", value: $c.load.cablePf, in: 0...3000, step: 50) }
+                LabeledContent("Volume pot") { Stepper("\(Int(c.load.volumeKohm)) kΩ", value: $c.load.volumeKohm, in: 0...1000, step: 50) }
+                LabeledContent("Tone pot") { Stepper("\(Int(c.load.toneKohm)) kΩ", value: $c.load.toneKohm, in: 0...1000, step: 50) }
+                LabeledContent("Tone capacitor") { Stepper("\(String(format: "%g", c.load.toneCapNf)) nF", value: $c.load.toneCapNf, in: 0...100, step: 1) }
+                LabeledContent("Amp input impedance") { Stepper("\(Int(c.load.ampInputKohm)) kΩ", value: $c.load.ampInputKohm, in: 100...10000, step: 100) }
+                Button("Restore standard values") { $c.load.wrappedValue = .standard }
+            }
+        }
+    }
+}
+
+struct MaintenanceSettings: View {
+    @Environment(AppModel.self) private var model
+    @State private var backups: [(String, String)] = []
+    @State private var confirmRestore: String?
+    @State private var confirmReimport = false
+
+    var body: some View {
+        Form {
+            SwiftUI.Section {
+                Button("Import capture files…") { ImportPanel.run(model) }
+                Button("Rebuild library from raw files…") { confirmReimport = true }
+            } header: { Text("Data") } footer: {
+                Text("Rebuilding re-parses every raw file (useful after an app update). Pickup groupings, construction details and notes are kept. A backup is taken first.")
+            }
+            SwiftUI.Section("Backups") {
+                if backups.isEmpty { Text("No backups yet").foregroundStyle(.secondary) }
+                ForEach(backups, id: \.0) { name, reason in
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text(name).font(.callout.monospaced())
+                            Text(reason).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Restore…") { confirmRestore = name }.controlSize(.small)
+                    }
+                }
+                Button("Show backups folder") { model.reveal(model.paths.backups) }
+            }
+        }
+        .formStyle(.grouped)
+        .task(id: model.library.captures.count) { await refresh() }
+        .confirmationDialog("Restore \(confirmRestore ?? "")?", isPresented: Binding(get: { confirmRestore != nil }, set: { if !$0 { confirmRestore = nil } })) {
+            Button("Restore") { if let n = confirmRestore { Task { await model.restore(n); await refresh() } } }
+        } message: {
+            Text("Replaces the current library database and dropdown lists with this snapshot. The current state is backed up first, and raw files are untouched.")
+        }
+        .confirmationDialog("Rebuild the library from raw files?", isPresented: $confirmReimport) {
+            Button("Rebuild") { Task { await model.reimport(); await refresh() } }
+        }
+    }
+
+    func refresh() async {
+        let s = model.store
+        let names = await s.listBackups()
+        var out: [(String, String)] = []
+        for n in names { out.append((n, await s.backupReason(n))) }
+        backups = out
+    }
+}
+
+// MARK: - Dropdown options editor
+
+struct OptionsEditor: View {
+    @Environment(AppModel.self) private var model
+    @State private var draft: OptionsConfig?
+    @State private var listId: String?
+    @State private var newValue = ""
+
+    var body: some View {
+        let opts = draft ?? model.library.options
+        HSplitView {
+            List(opts.lists, selection: $listId) { l in
+                HStack {
+                    Text(l.label)
+                    Spacer()
+                    Text("\(l.items.filter { $0.archived != true }.count)").foregroundStyle(.secondary).font(.caption)
+                }
+                .tag(l.id)
+            }
+            .frame(minWidth: 180, maxWidth: 220)
+            VStack(alignment: .leading, spacing: 8) {
+                if let i = opts.lists.firstIndex(where: { $0.id == listId }) {
+                    let list = opts.lists[i]
+                    HStack {
+                        Text(list.label).font(.headline)
+                        if let k = list.deviceKey { Text("device field: \(k)").font(.caption).foregroundStyle(.secondary) }
+                    }
+                    let unmapped = unmappedValues(list)
+                    if !unmapped.isEmpty {
+                        HStack {
+                            Text("Device values not in this list:").font(.caption).foregroundStyle(.orange)
+                            ForEach(unmapped, id: \.self) { u in
+                                Button("+ \(u)") { edit { $0.lists[i].items.append(OptionItem(value: u.capitalized, aliases: [u])) } }.controlSize(.small)
+                            }
+                        }
+                    }
+                    List {
+                        ForEach(Array(list.items.enumerated()), id: \.element.id) { j, item in
+                            HStack {
+                                TextField("Label", text: Binding(get: { item.label }, set: { v in edit { $0.lists[i].items[j].label = v } }))
+                                    .frame(width: 170)
+                                TextField("Aliases", text: Binding(
+                                    get: { item.aliases.joined(separator: ", ") },
+                                    set: { v in edit { $0.lists[i].items[j].aliases = v.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } } }),
+                                    prompt: Text("aliases, comma separated"))
+                                Toggle("Archived", isOn: Binding(get: { item.archived == true }, set: { v in edit { $0.lists[i].items[j].archived = v ? true : nil } }))
+                                    .toggleStyle(.checkbox)
+                                    .help("Archived values stay valid on existing pickups but are hidden from dropdowns")
+                            }
+                            .opacity(item.archived == true ? 0.5 : 1)
+                        }
+                        .onMove { from, to in edit { $0.lists[i].items.move(fromOffsets: from, toOffset: to) } }
+                    }
+                    HStack {
+                        TextField("New value", text: $newValue).onSubmit(add)
+                        Button("Add", action: add).disabled(newValue.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                } else {
+                    EmptyHint(title: "Choose a list", message: "Values are matched case-insensitively against device readings and their aliases, so 'ALNICO 2' and 'Alnico II' both map to one value.", icon: "list.bullet")
+                }
+                HStack {
+                    Text("Drag rows to reorder. Values are never deleted, only archived.").font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Discard") { draft = nil }.disabled(draft == nil)
+                    Button("Save lists") { if let d = draft { Task { await model.saveOptions(d); draft = nil } } }
+                        .keyboardShortcut(.defaultAction).disabled(draft == nil)
+                }
+            }
+            .padding(.leading, 10)
+        }
+        .onAppear { if listId == nil { listId = model.library.options.lists.first?.id } }
+    }
+
+    func edit(_ f: (inout OptionsConfig) -> Void) {
+        var d = draft ?? model.library.options
+        f(&d)
+        draft = d
+    }
+
+    func add() {
+        let v = newValue.trimmingCharacters(in: .whitespaces)
+        guard !v.isEmpty, let id = listId else { return }
+        edit { o in
+            guard let i = o.lists.firstIndex(where: { $0.id == id }), !o.lists[i].items.contains(where: { $0.value.caseInsensitiveCompare(v) == .orderedSame }) else { return }
+            o.lists[i].items.append(OptionItem(value: v))
+        }
+        newValue = ""
+    }
+
+    func unmappedValues(_ list: OptionList) -> [String] {
+        guard let key = list.deviceKey else { return [] }
+        let raws = Set(model.library.captures.compactMap { $0.deviceConstruction[key]?.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
+        return raws.filter { Options.match(list, $0) == nil }.sorted()
+    }
+}

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Hardened runtime (Developer ID) with no exceptions. The app is not sandboxed so it can use
+	     user-chosen data folders anywhere; add com.apple.security.app-sandbox plus
+	     network.client and files.user-selected.read-write if you ever ship via the Mac App Store. -->
+</dict>
+</plist>

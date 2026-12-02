@@ -1,0 +1,353 @@
+import Charts
+import PickupLabCore
+import SwiftUI
+
+/// Builds the printed report as fixed-size SwiftUI pages (white paper, brand accents).
+struct ReportDocument {
+    var spec: ReportSpec
+    var views: [PickupView]
+    var config: AppConfig
+    var logo: NSImage?
+
+    static let ink = Color(hex: 0x1A1A1A)
+    static let muted = Color(hex: 0x6B6B6B)
+    static let rule = Color(hex: 0xDDDDDD)
+    static let accent = Color(hex: 0xA8823A)
+
+    var pages: [AnyView] {
+        var bodies: [AnyView] = []
+        if spec.sections.cover { bodies.append(AnyView(cover)) }
+        if spec.sections.perPickup {
+            for (i, v) in views.enumerated() { bodies.append(AnyView(pickupPage(v, i))) }
+        }
+        if spec.sections.comparison && views.count > 1 { bodies.append(AnyView(comparison)) }
+        if spec.sections.loadModel { bodies.append(AnyView(loadPage)) }
+        if spec.sections.glossary { bodies.append(AnyView(glossary)) }
+        let total = bodies.count
+        return bodies.enumerated().map { i, b in AnyView(ReportPage(number: i + 1, total: total, footer: footerText) { b }) }
+    }
+
+    var footerText: String {
+        [config.companyName, config.reportFooter, spec.serial.isEmpty ? nil : "Serial \(spec.serial)"]
+            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "  ·  ")
+    }
+
+    func color(_ i: Int) -> Color { Theme.print[i % Theme.print.count] }
+
+    // MARK: cover
+
+    var cover: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack {
+                Color(hex: 0x121212)
+                VStack(spacing: 14) {
+                    if let logo {
+                        Image(nsImage: logo).resizable().scaledToFit().frame(maxWidth: 300, maxHeight: 150)
+                    } else if !config.companyName.isEmpty {
+                        Text(config.companyName.uppercased()).font(.system(size: 30, weight: .light, design: .serif)).tracking(6).foregroundStyle(Theme.gold)
+                    }
+                    Rectangle().fill(Theme.gold).frame(width: 60, height: 1.5)
+                    Text(spec.title).font(.system(size: 20, weight: .regular, design: .serif)).foregroundStyle(Theme.offwhite)
+                }
+                .padding(30)
+            }
+            .frame(height: 330)
+            VStack(alignment: .leading, spacing: 18) {
+                Grid(alignment: .leading, horizontalSpacing: 26, verticalSpacing: 9) {
+                    row("Prepared for", spec.customer)
+                    row("Build", spec.build)
+                    row("Guitar", spec.guitar)
+                    row("Serial", spec.serial)
+                    row("Date", Fmt.day(spec.createdAt))
+                    row("Pickups", views.map(\.name).joined(separator: ", "))
+                }
+                if !spec.voicing.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        SectionTitle("Voicing")
+                        Text(spec.voicing).font(.system(size: 11)).foregroundStyle(Self.ink).lineSpacing(3)
+                    }
+                }
+                Spacer()
+                if !config.reportSignOff.isEmpty {
+                    Text(config.reportSignOff).font(.system(size: 11, design: .serif)).italic().foregroundStyle(Self.muted)
+                }
+            }
+            .padding(.top, 28)
+        }
+    }
+
+    @ViewBuilder func row(_ k: String, _ v: String) -> some View {
+        if !v.isEmpty {
+            GridRow {
+                Text(k.uppercased()).font(.system(size: 8.5, weight: .semibold)).tracking(1).foregroundStyle(Self.muted)
+                Text(v).font(.system(size: 12)).foregroundStyle(Self.ink)
+            }
+        }
+    }
+
+    // MARK: per pickup
+
+    func pickupPage(_ v: PickupView, _ i: Int) -> some View {
+        let c = v.bench ?? v.primary
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                Circle().fill(color(i)).frame(width: 10, height: 10)
+                Text(v.name).font(.system(size: 22, weight: .semibold, design: .serif)).foregroundStyle(Self.ink)
+                if v.hasInGuitar && !v.hasBench { InGuitarBadge() }
+                Spacer()
+                Text(Fmt.day(c.sortDate)).font(.system(size: 10)).foregroundStyle(Self.muted)
+            }
+            let sub = [v.field("pickupType"), v.field("position"), v.pickup.maker, v.pickup.model].filter { !$0.isEmpty }
+            if !sub.isEmpty { Text(sub.joined(separator: " · ")).font(.system(size: 11)).foregroundStyle(Self.muted) }
+
+            HStack(alignment: .top, spacing: 18) {
+                VStack(alignment: .leading, spacing: 6) {
+                    SectionTitle("Construction")
+                    SpecTable(rows: v.fields.filter { !$0.value.isEmpty }.map { ($0.label, $0.value) }
+                        + (v.pickup.serial.isEmpty ? [] : [("Serial", v.pickup.serial)]))
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    SectionTitle("Tone DNA" + (v.dnaSource == .estimated ? " (estimated)" : ""))
+                    DnaRadar(entries: [.init(id: v.id, dna: v.dna, color: color(i), dashed: v.dnaSource == .estimated)], labelColor: Self.muted)
+                        .frame(width: 190, height: 190)
+                }
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                SectionTitle("Frequency response")
+                BodePlot(series: printSeries(v, i), showLegend: true).frame(height: 210)
+                    .environment(\.colorScheme, .light)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                SectionTitle("Measurements")
+                SpecTable(rows: measurementRows(v), columns: 2)
+            }
+            if !v.pickup.notes.isEmpty {
+                Text(v.pickup.notes).font(.system(size: 10)).foregroundStyle(Self.ink)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    func printSeries(_ v: PickupView, _ i: Int) -> [BodeSeries] {
+        BodeSeries.forView(v, color: color(i)).map { s in
+            var s = s
+            if s.label == "In guitar" { s.color = Color(hex: 0xD08400) }
+            return s
+        }
+    }
+
+    func measurementRows(_ v: PickupView) -> [(String, String)] {
+        var rows: [(String, String)] = []
+        for c in [v.bench, v.inGuitar].compactMap({ $0 }) {
+            let tag = (v.bench != nil && v.inGuitar != nil) ? (c.inGuitar ? " (in guitar)" : " (bench)") : ""
+            for d in Metric.applicable(to: c) where c.metrics[d.key] != nil && d.key != .gauss {
+                if c.inGuitar && v.bench != nil && ![.loadedResonantHz, .loadedResonantPeakDb, .qLoaded].contains(d.key) { continue }
+                rows.append((d.label + tag, d.format(c.metrics[d.key])))
+            }
+        }
+        return rows
+    }
+
+    // MARK: comparison
+
+    var comparison: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            PageTitle("Comparison")
+            legend
+            VStack(alignment: .leading, spacing: 6) {
+                SectionTitle("Loaded response, normalised at 1 kHz")
+                BodePlot(series: views.enumerated().compactMap { i, v in
+                    let c = v.bench?.hasLoaded == true ? v.bench! : v.primary
+                    let ref = Curves.sample(c.data.freq, c.data.loaded, at: 1000) ?? 0
+                    return BodeSeries(id: v.id, label: v.name, color: color(i), dashed: c.inGuitar,
+                                      points: Curves.points(c.data, .loaded).map { Curves.Point(f: $0.f, db: $0.db - ref) })
+                }, yLabel: "dB re 1 kHz", showLegend: false)
+                .frame(height: 250)
+            }
+            HStack(alignment: .top, spacing: 20) {
+                VStack(alignment: .leading, spacing: 6) {
+                    SectionTitle("Tone DNA")
+                    DnaRadar(entries: views.enumerated().map { i, v in .init(id: v.id, dna: v.dna, color: color(i), dashed: v.dnaSource == .estimated) },
+                             labelColor: Self.muted)
+                        .frame(width: 210, height: 210)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    SectionTitle("Key figures")
+                    compareTable
+                }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    var legend: some View {
+        HStack(spacing: 16) {
+            ForEach(Array(views.enumerated()), id: \.offset) { i, v in
+                HStack(spacing: 5) { Circle().fill(color(i)).frame(width: 8); Text(v.name).font(.system(size: 10.5, weight: .medium)).foregroundStyle(Self.ink) }
+            }
+        }
+    }
+
+    var compareTable: some View {
+        let keys: [MetricKey] = [.resistance20C, .inductanceH, .capacitancePf, .selfResonantHz, .loadedResonantHz, .loadedResonantPeakDb, .qLoaded]
+        return Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 5) {
+            GridRow {
+                Text("")
+                ForEach(Array(views.enumerated()), id: \.offset) { i, v in
+                    Text(v.name).font(.system(size: 8.5, weight: .semibold)).foregroundStyle(color(i)).lineLimit(1)
+                }
+            }
+            ForEach(keys, id: \.self) { k in
+                let d = Metric.def(k)
+                GridRow {
+                    Text(d.label).font(.system(size: 9)).foregroundStyle(Self.muted)
+                    ForEach(views, id: \.id) { v in Text(d.format(v.primary.metrics[k])).font(.system(size: 9.5).monospacedDigit()).foregroundStyle(Self.ink) }
+                }
+            }
+            ForEach(DnaAxis.allCases) { a in
+                GridRow {
+                    Text(a.label).font(.system(size: 9)).foregroundStyle(Self.muted)
+                    ForEach(views, id: \.id) { v in Text("\(Int(v.dna[a]))").font(.system(size: 9.5).monospacedDigit()).foregroundStyle(Self.ink) }
+                }
+            }
+        }
+    }
+
+    // MARK: load model
+
+    var loadPage: some View {
+        let l = config.load
+        let toneDown = LoadParams(cablePf: l.cablePf, volumeKohm: l.volumeKohm, toneKohm: RlcModel.toneKnobToKohm(5, potKohm: l.toneKohm),
+                                  toneCapNf: l.toneCapNf, ampInputKohm: l.ampInputKohm)
+        return VStack(alignment: .leading, spacing: 14) {
+            PageTitle("In a typical guitar")
+            Text("Modelled from each pickup's measured resistance, inductance and capacitance with \(Int(l.cablePf)) pF of cable, \(Int(l.volumeKohm)) kΩ volume and \(Int(l.toneKohm)) kΩ tone pots, a \(String(format: "%g", l.toneCapNf)) nF tone capacitor and a \(Int(l.ampInputKohm)) kΩ amp input. Solid lines: tone on 10. Dashed: tone on 5.")
+                .font(.system(size: 10)).foregroundStyle(Self.muted).fixedSize(horizontal: false, vertical: true)
+            legend
+            let sims = views.enumerated().flatMap { i, v -> [BodeSeries] in
+                let c = v.bench ?? v.primary
+                var out: [BodeSeries] = []
+                if let a = RlcModel.simulate(c, load: l) { out.append(BodeSeries(id: v.id + "10", label: v.name, color: color(i), points: a.points)) }
+                if let b = RlcModel.simulate(c, load: toneDown) { out.append(BodeSeries(id: v.id + "5", label: v.name + " (tone 5)", color: color(i), dashed: true, points: b.points)) }
+                return out
+            }
+            BodePlot(series: sims, yLabel: "dB (modelled)", showLegend: false).frame(height: 300)
+            Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 5) {
+                GridRow {
+                    Text("Pickup"); Text("Peak, tone 10"); Text("Peak, tone 5")
+                }
+                .font(.system(size: 9, weight: .semibold)).foregroundStyle(Self.muted)
+                ForEach(Array(views.enumerated()), id: \.offset) { i, v in
+                    let c = v.bench ?? v.primary
+                    let a = RlcModel.simulate(c, load: l), b = RlcModel.simulate(c, load: toneDown)
+                    GridRow {
+                        Text(v.name).foregroundStyle(color(i))
+                        Text(a.map { "\(Fmt.hz($0.peakHz))  \(Fmt.db($0.peakDb))" } ?? "—")
+                        Text(b.map { "\(Fmt.hz($0.peakHz))  \(Fmt.db($0.peakDb))" } ?? "—")
+                    }
+                    .font(.system(size: 10).monospacedDigit())
+                }
+            }
+            .foregroundStyle(Self.ink)
+            Spacer(minLength: 0)
+        }
+    }
+
+    // MARK: glossary
+
+    var glossary: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            PageTitle("Reading this report")
+            ForEach(Self.terms, id: \.0) { t, d in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(t).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(Self.ink)
+                    Text(d).font(.system(size: 9.5)).foregroundStyle(Self.muted).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
+            if !config.reportSignOff.isEmpty {
+                Text(config.reportSignOff).font(.system(size: 11, design: .serif)).italic().foregroundStyle(Self.muted)
+            }
+        }
+    }
+
+    static let terms: [(String, String)] = [
+        ("DC resistance", "Resistance of the coil, corrected to 20 °C. A rough guide to output and wire length, but it depends on wire gauge, so compare it alongside inductance."),
+        ("Inductance (L)", "The main driver of output and of where the resonant peak sits. Higher inductance usually means more output, more mids and a lower, warmer peak."),
+        ("Capacitance (C)", "The coil's own winding capacitance. Together with inductance it sets the natural resonance."),
+        ("Resonant frequency", "The frequency where the response peaks. Unloaded is the pickup on its own. Loaded includes a cable and amp style load, and is closest to what you hear. A lower peak sounds warmer; a higher one sounds brighter and more open."),
+        ("Peak (dB) and Q", "How tall and narrow the resonant peak is. A pronounced peak adds presence and bite; a flatter one sounds smoother."),
+        ("In-guitar capture", "Measured with the pickup installed in the guitar, through its own pots and wiring. Always loaded, so no unloaded curve is shown."),
+        ("Tone DNA", "Five 0–100 ratings: Brightness, Clarity, Compression, Attack and Body. Where the analyser left them blank they are estimated from the measured response and marked as estimated."),
+        ("Test integrity", "Self-checks recorded by the analyser during the measurement, such as fit confidence and signal level."),
+    ]
+}
+
+struct ReportPage<Content: View>: View {
+    var number: Int
+    var total: Int
+    var footer: String
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Rectangle().fill(Theme.gold).frame(height: 3)
+            content
+                .padding(.horizontal, 40)
+                .padding(.top, 28)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            HStack {
+                Text(footer).lineLimit(1)
+                Spacer()
+                Text("\(number) / \(total)").monospacedDigit()
+            }
+            .font(.system(size: 8))
+            .foregroundStyle(ReportDocument.muted)
+            .padding(.horizontal, 40)
+            .padding(.vertical, 16)
+            .overlay(alignment: .top) { Rectangle().fill(ReportDocument.rule).frame(height: 0.5).padding(.horizontal, 40) }
+        }
+        .background(.white)
+        .environment(\.colorScheme, .light)
+    }
+}
+
+struct PageTitle: View {
+    var text: String
+    init(_ t: String) { text = t }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(text).font(.system(size: 22, weight: .semibold, design: .serif)).foregroundStyle(ReportDocument.ink)
+            Rectangle().fill(Theme.gold).frame(width: 40, height: 1.5)
+        }
+    }
+}
+
+struct SectionTitle: View {
+    var text: String
+    init(_ t: String) { text = t }
+    var body: some View {
+        Text(text.uppercased()).font(.system(size: 8.5, weight: .bold)).tracking(1.2).foregroundStyle(ReportDocument.accent)
+    }
+}
+
+struct SpecTable: View {
+    var rows: [(String, String)]
+    var columns = 1
+    var body: some View {
+        let per = Int((Double(rows.count) / Double(columns)).rounded(.up))
+        HStack(alignment: .top, spacing: 24) {
+            ForEach(0..<columns, id: \.self) { col in
+                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
+                    ForEach(Array(rows.dropFirst(col * per).prefix(per).enumerated()), id: \.offset) { _, r in
+                        GridRow {
+                            Text(r.0).font(.system(size: 9)).foregroundStyle(ReportDocument.muted)
+                            Text(r.1).font(.system(size: 9.5, weight: .medium).monospacedDigit()).foregroundStyle(ReportDocument.ink)
+                        }
+                        Rectangle().fill(ReportDocument.rule).frame(height: 0.5).gridCellUnsizedAxes(.horizontal)
+                    }
+                }
+            }
+        }
+    }
+}

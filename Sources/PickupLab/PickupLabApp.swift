@@ -1,0 +1,154 @@
+import PickupLabCore
+import SwiftUI
+
+@main
+struct PickupLabApp: App {
+    @State private var model = AppModel()
+
+    var body: some Scene {
+        WindowGroup("Pickup Lab", id: "main") {
+            RootView()
+                .environment(model)
+                .frame(minWidth: 1050, minHeight: 680)
+                .task { await model.start() }
+        }
+        .commands {
+            CommandGroup(after: .newItem) {
+                Button("Sync Device") { Task { await model.sync() } }
+                    .keyboardShortcut("r", modifiers: [.command, .shift])
+                    .disabled(model.syncing)
+                Button("Import Capture Files…") { ImportPanel.run(model) }
+                    .keyboardShortcut("i", modifiers: [.command, .shift])
+                Divider()
+                Button("Show Data Folder in Finder") { model.reveal(model.paths.root) }
+            }
+            CommandMenu("Go") {
+                ForEach(Array(Section.allCases.enumerated()), id: \.element) { i, s in
+                    Button(s.title) { model.section = s }
+                        .keyboardShortcut(KeyEquivalent(Character("\(min(i + 1, 9))")), modifiers: .command)
+                }
+            }
+        }
+
+        Settings {
+            SettingsView()
+                .environment(model)
+        }
+    }
+}
+
+enum ImportPanel {
+    @MainActor static func run(_ model: AppModel) {
+        let p = NSOpenPanel()
+        p.allowsMultipleSelection = true
+        p.canChooseDirectories = false
+        p.allowedContentTypes = [.plainText]
+        p.message = "Choose Tonefinder capture files (.txt) to import"
+        if p.runModal() == .OK { Task { await model.importFiles(p.urls) } }
+    }
+}
+
+struct RootView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        NavigationSplitView {
+            List(selection: $model.section) {
+                SwiftUI.Section("Pickups") {
+                    ForEach([Section.library, .compare, .reports]) { s in
+                        Label(s.title, systemImage: s.icon).tag(s)
+                            .badge(s == .compare ? model.compareIds.count : s == .reports ? model.reportIds.count : 0)
+                    }
+                }
+                SwiftUI.Section("Explore") {
+                    ForEach([Section.toneMap, .similar, .soundTarget, .loadSim, .pairing]) { s in
+                        Label(s.title, systemImage: s.icon).tag(s)
+                    }
+                }
+                SwiftUI.Section("Device") {
+                    Label(Section.syncLog.title, systemImage: Section.syncLog.icon).tag(Section.syncLog)
+                }
+            }
+            .navigationSplitViewColumnWidth(min: 190, ideal: 210)
+            .safeAreaInset(edge: .bottom) { SyncStatusPanel().padding(10) }
+        } detail: {
+            Group {
+                if let err = model.loadError {
+                    EmptyHint(title: "Data folder problem", message: err, icon: "exclamationmark.triangle")
+                } else {
+                    switch model.section ?? .library {
+                    case .library: LibraryView()
+                    case .compare: CompareView()
+                    case .toneMap: ToneMapView()
+                    case .similar: SimilarView()
+                    case .soundTarget: SoundTargetView()
+                    case .loadSim: LoadSimView()
+                    case .pairing: PairingView()
+                    case .reports: ReportsView()
+                    case .syncLog: SyncLogView()
+                    }
+                }
+            }
+        }
+        .tint(Theme.gold)
+        .overlay(alignment: .bottom) {
+            if let t = model.toast {
+                Text(t)
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(.bottom, 18)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .task(id: t) {
+                        try? await Task.sleep(for: .seconds(4))
+                        if model.toast == t { withAnimation { model.toast = nil } }
+                    }
+            }
+        }
+        .animation(.default, value: model.toast)
+    }
+}
+
+struct SyncStatusPanel: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Circle().fill(statusColor).frame(width: 8, height: 8)
+                Text(model.deviceConfigured ? model.config.deviceBaseDescription.replacingOccurrences(of: "http://", with: "") : "No device set")
+                    .font(.caption.weight(.medium)).lineLimit(1)
+                Spacer()
+            }
+            if let s = model.lastSyncMessage ?? model.library.lastSync.map({ "\($0.message) · \(Fmt.date($0.at))" }) {
+                Text(s).font(.caption2).foregroundStyle(.secondary).lineLimit(4).fixedSize(horizontal: false, vertical: true).help(s)
+            }
+            HStack {
+                if model.deviceConfigured {
+                    Button {
+                        Task { await model.sync() }
+                    } label: {
+                        if model.syncing { ProgressView().controlSize(.small) } else { Label("Sync now", systemImage: "arrow.triangle.2.circlepath").fixedSize() }
+                    }
+                    .controlSize(.small)
+                    .disabled(model.syncing)
+                } else {
+                    Button("Set up device…") { openSettings() }
+                }
+                Spacer()
+                Text("\(model.library.captures.count) captures").font(.caption2).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+            }
+            .controlSize(.small)
+        }
+        .padding(10)
+        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    var statusColor: Color {
+        guard model.deviceConfigured else { return .gray }
+        if model.syncing { return Theme.gold }
+        guard let last = model.library.lastSync else { return .gray }
+        return last.ok ? Theme.ok : (last.offline == true ? .orange : .red)
+    }
+}

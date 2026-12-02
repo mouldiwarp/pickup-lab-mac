@@ -1,0 +1,257 @@
+import Foundation
+
+/// One physical pickup as the UI sees it: its captures, effective construction fields and Tone DNA.
+public struct PickupView: Sendable, Identifiable, Hashable {
+    public var pickup: Pickup
+    public var captures: [Capture] // newest first
+    public var primary: Capture // latest bench capture, else latest in-guitar
+    public var bench: Capture?
+    public var inGuitar: Capture?
+    public var fields: [ResolvedField]
+    public var dna: ToneDna
+    public var dnaSource: DnaSource
+
+    public var id: String { pickup.id }
+    public var name: String { pickup.name }
+    public func field(_ id: String) -> String { fields.first { $0.id == id }?.value ?? "" }
+    public var hasInGuitar: Bool { inGuitar != nil }
+    public var hasBench: Bool { bench != nil }
+
+    public static func == (a: PickupView, b: PickupView) -> Bool { a.pickup == b.pickup && a.primary.id == b.primary.id && a.dna == b.dna }
+    public func hash(into h: inout Hasher) { h.combine(pickup.id) }
+}
+
+/// Everything loaded from disk plus derived analysis. Immutable snapshot; rebuilt after each change.
+public struct Library: Sendable {
+    public var captures: [Capture]
+    public var pickups: [Pickup]
+    public var options: OptionsConfig
+    public var syncLog: [SyncLogEntry]
+    public var model: DnaModel
+    public var dna: [String: EffectiveDna] // by capture id
+    public var views: [PickupView]
+    public var suggestions: [GroupSuggestion]
+
+    public static let empty = Library(captures: [], pickups: [], options: Options.defaults, syncLog: [])
+
+    public init(captures: [Capture], pickups: [Pickup], options: OptionsConfig, syncLog: [SyncLogEntry]) {
+        self.captures = captures
+        self.pickups = pickups
+        self.options = options
+        self.syncLog = syncLog
+        model = DnaModel.fit(captures)
+        var d: [String: EffectiveDna] = [:]
+        for c in captures { d[c.id] = model.effective(c) }
+        dna = d
+        suggestions = Grouping.suggest(pickups, captures)
+
+        let byId = Dictionary(captures.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var out: [PickupView] = []
+        for p in pickups {
+            let caps = p.captureIds.compactMap { byId[$0] }.sorted(by: Library.newer)
+            guard !caps.isEmpty else { continue }
+            let bench = caps.first { !$0.inGuitar }
+            let ig = caps.first { $0.inGuitar }
+            let primary = bench ?? ig!
+            var device = ig?.deviceConstruction ?? [:]
+            for (k, v) in bench?.deviceConstruction ?? [:] { device[k] = v }
+            let fields = Options.resolve(options, device: device, overrides: p.construction, captureName: primary.name)
+            let e = d[primary.id]
+            out.append(PickupView(pickup: p, captures: caps, primary: primary, bench: bench, inGuitar: ig, fields: fields,
+                                  dna: e?.dna ?? .zero, dnaSource: e?.source ?? .estimated))
+        }
+        views = out.sorted { Library.newer($0.primary, $1.primary) }
+    }
+
+    static func newer(_ a: Capture, _ b: Capture) -> Bool {
+        let x = a.sortDate, y = b.sortDate
+        return x != y ? x > y : a.version > b.version
+    }
+
+    public var lastSync: SyncLogEntry? { syncLog.first }
+    public func view(_ id: String) -> PickupView? { views.first { $0.id == id } }
+    public func capture(_ id: String) -> Capture? { captures.first { $0.id == id } }
+    public func viewForCapture(_ id: String) -> PickupView? { views.first { v in v.captures.contains { $0.id == id } } }
+    public var dnaById: [String: ToneDna] { dna.mapValues(\.dna) }
+
+    /// Distinct values present for a field, for filter menus.
+    public func values(for fieldId: String) -> [String] {
+        Array(Set(views.map { $0.field(fieldId) }.filter { !$0.isEmpty })).sorted()
+    }
+}
+
+// MARK: - Search query language
+
+/// Mini query language for the library search bar, e.g. `humbucker L>5 R<9k fres:2k-3k bright>=50 alnico`.
+/// Bare words match name, type, magnet, maker, tags, notes, etc.
+public enum Query {
+    static let metricAliases: [String: MetricKey] = [
+        "l": .inductanceH, "r": .resistance20C, "c": .capacitancePf, "fres": .loadedResonantHz, "lrf": .loadedResonantHz,
+        "f": .loadedResonantHz, "srf": .selfResonantHz, "f0": .selfResonantHz, "peak": .loadedResonantPeakDb, "q": .qLoaded,
+        "q0": .qUnloaded, "sq": .seriesQ, "g": .gauss, "gauss": .gauss,
+    ]
+    static let dnaAliases: [String: DnaAxis] = [
+        "bright": .brightness, "brightness": .brightness, "clarity": .clarity, "comp": .compression,
+        "compression": .compression, "attack": .attack, "body": .body,
+    ]
+
+    public static let help = """
+    Words match names, construction, tags and notes. Comparisons: L>5  R<9k  fres:2k-3k  q>=1.5  bright>60  body<40. \
+    Fields: L (H), R (Ω), C (pF), fres (loaded resonance Hz), f0 (unloaded), peak (dB), q, q0, sq, gauss, \
+    bright, clarity, comp, attack, body. Suffix k = ×1000, m = ÷1000.
+    """
+
+    static func value(_ s: Substring) -> Double? {
+        guard let m = s.trimmingCharacters(in: .whitespaces).wholeMatch(of: /(-?[\d.]+)\s*([kKmM])?/), let n = Double(m.1) else { return nil }
+        switch m.2?.lowercased() {
+        case "k": return n * 1000
+        case "m": return n / 1000
+        default: return n
+        }
+    }
+
+    public typealias Pred = @Sendable (PickupView) -> Bool
+
+    public static func compile(_ q: String) -> (pred: Pred, errors: [String]) {
+        var preds: [Pred] = []
+        var errors: [String] = []
+        for tok in q.split(whereSeparator: \.isWhitespace) {
+            if let m = tok.wholeMatch(of: /([a-zA-Z0-9]+)(>=|<=|>|<|=|:)(.+)/) {
+                let key = m.1.lowercased()
+                let get: @Sendable (PickupView) -> Double?
+                if let mk = metricAliases[key] { get = { $0.primary.metrics[mk] } }
+                else if let ax = dnaAliases[key] { get = { $0.dna[ax] } }
+                else { errors.append("Unknown field \"\(m.1)\""); continue }
+                let op = String(m.2)
+                let rhs = m.3
+                if op == ":", let dash = rhs.dropFirst().firstIndex(of: "-") {
+                    guard let a = value(rhs[..<dash]), let b = value(rhs[rhs.index(after: dash)...]) else {
+                        errors.append("Bad range \"\(tok)\""); continue
+                    }
+                    preds.append { v in get(v).map { $0 >= a && $0 <= b } ?? false }
+                    continue
+                }
+                guard let n = value(rhs) else { errors.append("Bad number \"\(tok)\""); continue }
+                preds.append { v in
+                    guard let x = get(v) else { return false }
+                    switch op {
+                    case ">": return x > n
+                    case "<": return x < n
+                    case ">=": return x >= n
+                    case "<=": return x <= n
+                    default: return abs(x - n) / abs(n == 0 ? 1 : n) < 0.05
+                    }
+                }
+                continue
+            }
+            let word = tok.lowercased()
+            preds.append { haystack($0).contains(word) }
+        }
+        let all = preds
+        return ({ v in all.allSatisfy { $0(v) } }, errors)
+    }
+
+    static func haystack(_ v: PickupView) -> String {
+        let p = v.pickup
+        var parts = [p.name, p.maker, p.model, p.serial, p.guitar, p.notes] + p.tags + v.fields.map(\.value)
+        parts += v.captures.map { "\($0.fileName) \($0.comments)" }
+        if v.hasInGuitar { parts.append("in-guitar guitar loaded") }
+        if v.hasBench { parts.append("bench") }
+        return parts.joined(separator: " ").lowercased()
+    }
+}
+
+// MARK: - Metric definitions and formatting
+
+public struct MetricDef: Sendable, Identifiable {
+    public var key: MetricKey
+    public var label: String
+    public var short: String
+    public var unit: String
+    public var scale: Double = 1 // display scale for charts (e.g. ohms → kΩ)
+    public var unloadedOnly = false
+    public var help: String
+    public var id: MetricKey { key }
+    public func format(_ v: Double?) -> String { Fmt.metric(key, v) }
+}
+
+public enum Metric {
+    public static let all: [MetricDef] = [
+        MetricDef(key: .resistance20C, label: "DC resistance @20 °C", short: "R", unit: "kΩ", scale: 1e-3,
+                  help: "Coil DC resistance normalised to 20 °C. A proxy for wire length; more is not necessarily louder."),
+        MetricDef(key: .inductanceH, label: "Inductance", short: "L", unit: "H",
+                  help: "Scales with turns². The best single indicator of output and how 'thick' a pickup sounds."),
+        MetricDef(key: .capacitancePf, label: "Self capacitance", short: "C", unit: "pF",
+                  help: "Capacitance between the coil's windings. Higher values pull the resonant peak down."),
+        MetricDef(key: .selfResonantHz, label: "Unloaded resonance", short: "f₀", unit: "Hz", unloadedOnly: true,
+                  help: "Resonant frequency of the pickup alone, with no cable or controls."),
+        MetricDef(key: .selfResonantPeakDb, label: "Unloaded peak", short: "f₀ dB", unit: "dB", unloadedOnly: true,
+                  help: "Height of the unloaded resonant peak."),
+        MetricDef(key: .loadedResonantHz, label: "Loaded resonance", short: "fᵣ", unit: "Hz",
+                  help: "Resonant frequency under load (cable + controls, or in the guitar). The main brightness indicator."),
+        MetricDef(key: .loadedResonantPeakDb, label: "Loaded peak", short: "fᵣ dB", unit: "dB",
+                  help: "Height of the loaded resonant peak. Higher means more 'presence' and sparkle."),
+        MetricDef(key: .qUnloaded, label: "Q (unloaded)", short: "Q₀", unit: "", unloadedOnly: true,
+                  help: "Sharpness of the unloaded resonance."),
+        MetricDef(key: .qLoaded, label: "Q (loaded)", short: "Q", unit: "",
+                  help: "Sharpness of the loaded resonance. Higher sounds more focused and vocal; lower sounds smoother."),
+        MetricDef(key: .seriesQ, label: "Series Q", short: "Qs", unit: "", help: "Coil reactance relative to its resistance (ωL/R)."),
+        MetricDef(key: .loadedPeakLossDb, label: "Peak loss under load", short: "Δpk", unit: "dB", unloadedOnly: true,
+                  help: "How much of the resonant peak is lost when the pickup is loaded."),
+        MetricDef(key: .temperatureC, label: "Temperature", short: "T", unit: "°C", help: "Coil temperature during the test."),
+        MetricDef(key: .gauss, label: "Magnet (loadGS)", short: "G", unit: "G",
+                  help: "Magnetic field reading recorded by the Tonefinder (loadGS)."),
+    ]
+
+    public static func def(_ k: MetricKey) -> MetricDef { all.first { $0.key == k }! }
+
+    /// Metrics that make sense for a capture (in-guitar captures have no unloaded measurements).
+    public static func applicable(to c: Capture) -> [MetricDef] { all.filter { !(c.inGuitar && $0.unloadedOnly) } }
+}
+
+public enum Fmt {
+    static func f(_ v: Double?, _ d: Int) -> String {
+        guard let v, v.isFinite else { return "—" }
+        return String(format: "%.\(d)f", v)
+    }
+    public static func ohm(_ v: Double?) -> String { v.map { "\(f($0 / 1000, 2)) kΩ" } ?? "—" }
+    public static func henry(_ v: Double?) -> String { v.map { "\(f($0, 2)) H" } ?? "—" }
+    public static func pf(_ v: Double?) -> String { v.map { "\(f($0, 0)) pF" } ?? "—" }
+    public static func hz(_ v: Double?) -> String {
+        guard let v else { return "—" }
+        return v >= 1000 ? "\(f(v / 1000, 2)) kHz" : "\(f(v, 0)) Hz"
+    }
+    public static func db(_ v: Double?) -> String { v.map { "\($0 > 0 ? "+" : "")\(f($0, 1)) dB" } ?? "—" }
+    public static func num(_ v: Double?, _ d: Int = 2) -> String { f(v, d) }
+    public static func hzTick(_ v: Double) -> String {
+        if v >= 1000 {
+            let k = v / 1000
+            return k == k.rounded() ? "\(Int(k))k" : String(format: "%.1fk", k)
+        }
+        return "\(Int(v.rounded()))"
+    }
+
+    public static func metric(_ k: MetricKey, _ v: Double?) -> String {
+        switch k {
+        case .resistance, .resistance20C: ohm(v)
+        case .inductanceH: henry(v)
+        case .capacitancePf: pf(v)
+        case .selfResonantHz, .loadedResonantHz, .inductanceResonanceHz, .calculatedLoadedResonantHz: hz(v)
+        case .selfResonantPeakDb, .loadedResonantPeakDb, .loadedPeakLossDb: db(v)
+        case .qUnloaded, .qLoaded: num(v)
+        case .seriesQ: num(v, 1)
+        case .temperatureC: v.map { String(format: "%.1f °C", $0) } ?? "—"
+        case .gauss: num(v, 0)
+        }
+    }
+
+    public static func date(_ iso: String?) -> String {
+        guard let d = ISO.date(iso) else { return "—" }
+        return d.formatted(date: .abbreviated, time: .shortened)
+    }
+
+    public static func day(_ iso: String?) -> String {
+        guard let d = ISO.date(iso) else { return "—" }
+        return d.formatted(date: .abbreviated, time: .omitted)
+    }
+}

@@ -1,0 +1,383 @@
+import CryptoKit
+import Foundation
+
+/// Protocol for anything that can list and fetch captures (the real device, or a test double).
+public protocol DeviceSource: Sendable {
+    func list() async throws -> [DeviceFile]
+    func download(_ name: String) async throws -> Data
+}
+
+extension DeviceClient: DeviceSource {}
+
+public struct SyncOptions: Sendable {
+    public var delayBetweenDownloadsMs: Int = 0
+    public var inGuitar = InGuitarRule()
+    public init(delayBetweenDownloadsMs: Int = 0, inGuitar: InGuitarRule = InGuitarRule()) {
+        self.delayBetweenDownloadsMs = delayBetweenDownloadsMs
+        self.inGuitar = inGuitar
+    }
+}
+
+/// All file-backed data. One actor so syncs and edits never interleave writes.
+/// JSON formats match the original Pickup Lab web app exactly, so either can open the same folder.
+public actor Store {
+    public nonisolated let paths: DataPaths
+    public var backupsToKeep: Int
+
+    public init(paths: DataPaths, backupsToKeep: Int = 20) {
+        self.paths = paths
+        self.backupsToKeep = backupsToKeep
+    }
+
+    public func setBackupsToKeep(_ n: Int) { backupsToKeep = max(1, n) }
+
+    // MARK: Load / save
+
+    public func loadCaptures() throws -> CapturesDb { try JSONFile.read(CapturesDb.self, from: paths.captures) ?? CapturesDb() }
+    public func saveCaptures(_ db: CapturesDb) throws { try JSONFile.write(db, to: paths.captures) }
+
+    public func loadPickups() throws -> PickupsDb { try JSONFile.read(PickupsDb.self, from: paths.pickups) ?? PickupsDb() }
+    public func savePickups(_ db: PickupsDb) throws { try JSONFile.write(db, to: paths.pickups) }
+
+    public func loadOptions() throws -> OptionsConfig {
+        if let o = try JSONFile.read(OptionsConfig.self, from: paths.options) { return o }
+        try JSONFile.write(Options.defaults, to: paths.options)
+        return Options.defaults
+    }
+    public func saveOptions(_ o: OptionsConfig) throws {
+        try snapshot(reason: "before options edit")
+        try JSONFile.write(o, to: paths.options)
+    }
+
+    public func loadSyncLog() throws -> [SyncLogEntry] { try JSONFile.read([SyncLogEntry].self, from: paths.syncLog) ?? [] }
+    func appendSyncLog(_ e: SyncLogEntry) throws {
+        var log = try loadSyncLog()
+        log.insert(e, at: 0)
+        try JSONFile.write(Array(log.prefix(200)), to: paths.syncLog)
+    }
+
+    // MARK: Pickup edits
+
+    public func updatePickup(_ p: Pickup) throws {
+        var db = try loadPickups()
+        guard let i = db.pickups.firstIndex(where: { $0.id == p.id }) else { return }
+        try snapshot(reason: "before editing \(p.id)")
+        var n = p
+        n.updatedAt = ISO.now()
+        db.pickups[i] = n
+        try savePickups(db)
+    }
+
+    /// Move all captures of `sourceId` into `targetId` and delete the source pickup record (captures are kept).
+    public func mergePickups(into targetId: String, from sourceId: String) throws {
+        guard targetId != sourceId else { return }
+        var picks = try loadPickups()
+        var caps = try loadCaptures()
+        guard let ti = picks.pickups.firstIndex(where: { $0.id == targetId }),
+              let si = picks.pickups.firstIndex(where: { $0.id == sourceId }) else { return }
+        try snapshot(reason: "before merging \(sourceId) into \(targetId)")
+        let moved = picks.pickups[si].captureIds
+        picks.pickups[ti].captureIds.append(contentsOf: moved.filter { !picks.pickups[ti].captureIds.contains($0) })
+        for (k, v) in picks.pickups[si].construction where picks.pickups[ti].construction[k] == nil {
+            picks.pickups[ti].construction[k] = v
+        }
+        picks.pickups[ti].updatedAt = ISO.now()
+        for i in caps.captures.indices where moved.contains(caps.captures[i].id) { caps.captures[i].pickupId = targetId }
+        picks.pickups.remove(at: si)
+        try saveCaptures(caps)
+        try savePickups(picks)
+    }
+
+    /// Split one capture out into its own new pickup.
+    public func splitCapture(_ captureId: String) throws -> String? {
+        var picks = try loadPickups()
+        var caps = try loadCaptures()
+        guard let ci = caps.captures.firstIndex(where: { $0.id == captureId }),
+              let pi = picks.pickups.firstIndex(where: { $0.id == caps.captures[ci].pickupId }),
+              picks.pickups[pi].captureIds.count > 1 else { return nil }
+        try snapshot(reason: "before splitting \(captureId)")
+        picks.pickups[pi].captureIds.removeAll { $0 == captureId }
+        var np = Sync.newPickup(name: caps.captures[ci].name, existing: picks.pickups)
+        np.captureIds = [captureId]
+        picks.pickups.append(np)
+        caps.captures[ci].pickupId = np.id
+        try saveCaptures(caps)
+        try savePickups(picks)
+        return np.id
+    }
+
+    // MARK: Reports
+
+    public func saveReportSpec(_ s: ReportSpec) throws {
+        try JSONFile.write(s, to: paths.specs.appending(path: "\(s.id).json"))
+    }
+
+    public func loadReportSpecs() -> [ReportSpec] {
+        let fm = FileManager.default
+        let files = (try? fm.contentsOfDirectory(at: paths.specs, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { $0.pathExtension == "json" }
+            .compactMap { try? JSONFile.read(ReportSpec.self, from: $0) }
+            .sorted { $0.createdAt > $1.createdAt }
+    }
+
+    // MARK: Backups
+
+    /// Copy db/ + config/ into backups/db-<timestamp>/ and keep the newest N. Raw captures are never deleted.
+    @discardableResult
+    public func snapshot(reason: String) throws -> URL? {
+        let fm = FileManager.default
+        let hasDb = fm.fileExists(atPath: paths.db.path)
+        let hasCfg = fm.fileExists(atPath: paths.config.path)
+        guard hasDb || hasCfg else { return nil }
+        let stamp = ISO.now().replacingOccurrences(of: ":", with: "-").replacingOccurrences(of: ".", with: "-")
+        var dir = paths.backups.appending(path: "db-\(stamp)")
+        var n = 2
+        while fm.fileExists(atPath: dir.path) { dir = paths.backups.appending(path: "db-\(stamp)-\(n)"); n += 1 }
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        if hasDb { try fm.copyItem(at: paths.db, to: dir.appending(path: "db")) }
+        if hasCfg { try fm.copyItem(at: paths.config, to: dir.appending(path: "config")) }
+        try Data("\(reason)\n\(ISO.now())\n".utf8).write(to: dir.appending(path: "REASON.txt"))
+        let all = listBackups().reversed() as [String] // oldest first
+        for old in all.prefix(max(0, all.count - backupsToKeep)) {
+            try? fm.removeItem(at: paths.backups.appending(path: old))
+        }
+        return dir
+    }
+
+    /// Newest first.
+    public func listBackups() -> [String] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: paths.backups.path)) ?? []
+        return names.filter { $0.hasPrefix("db-") }.sorted().reversed()
+    }
+
+    public func backupReason(_ name: String) -> String {
+        (try? String(contentsOf: paths.backups.appending(path: "\(name)/REASON.txt"), encoding: .utf8))?
+            .split(separator: "\n").first.map(String.init) ?? ""
+    }
+
+    /// Restore db/ and config/ from a snapshot (the current state is snapshotted first).
+    public func restoreBackup(_ name: String) throws {
+        let fm = FileManager.default
+        let src = paths.backups.appending(path: name)
+        guard fm.fileExists(atPath: src.path) else { return }
+        try snapshot(reason: "before restoring \(name)")
+        for sub in ["db", "config"] {
+            let from = src.appending(path: sub)
+            guard fm.fileExists(atPath: from.path) else { continue }
+            let to = paths.root.appending(path: sub)
+            if fm.fileExists(atPath: to.path) { try fm.removeItem(at: to) }
+            try fm.copyItem(at: from, to: to)
+        }
+    }
+
+    // MARK: Sync
+
+    /// Pull only new or changed captures from the device. Never modifies the device.
+    static func offlineMessage(_ error: Error) -> String {
+        if case DeviceError.connection(let m) = error { return "Device not reachable. \(m)" }
+        return "Device not reachable: \(error.localizedDescription)"
+    }
+
+    public func sync(from device: any DeviceSource, options: SyncOptions = SyncOptions()) async -> SyncLogEntry {
+        let at = ISO.now()
+        let listing: [DeviceFile]
+        do {
+            listing = try await device.list()
+        } catch {
+            let r = SyncLogEntry(at: at, ok: false, message: Self.offlineMessage(error), listed: 0,
+                                 downloaded: [], newCaptures: [], unchanged: 0, errors: [], offline: true)
+            try? appendSyncLog(r)
+            return r
+        }
+
+        var result = SyncLogEntry(at: at, ok: true, message: "", listed: listing.count, downloaded: [], newCaptures: [],
+                                  unchanged: 0, errors: [], offline: nil)
+        do {
+            var caps = try loadCaptures()
+            var picks = try loadPickups()
+            let todo = listing.filter { caps.index[$0.name]?.size != $0.size }
+            result.unchanged = listing.count - todo.count
+            if !todo.isEmpty { try snapshot(reason: "before sync \(at)") }
+
+            // Sequential: the device serves one connection at a time.
+            for (i, f) in todo.enumerated() {
+                if i > 0, options.delayBetweenDownloadsMs > 0 { try? await Task.sleep(for: .milliseconds(options.delayBetweenDownloadsMs)) }
+                do {
+                    let bytes = try await device.download(f.name)
+                    result.downloaded.append(f.name)
+                    let cap = try Sync.importBytes(bytes, fileName: f.name, deviceSize: f.size, caps: &caps, picks: &picks,
+                                                   paths: paths, rule: options.inGuitar)
+                    caps.index[f.name] = IndexEntry(size: f.size, captureId: cap?.id ?? Sync.captureId(bytes))
+                    if let cap { result.newCaptures.append(cap.id) }
+                } catch {
+                    result.errors.append("\(f.name): \(error.localizedDescription)")
+                }
+            }
+            if !result.downloaded.isEmpty {
+                try saveCaptures(caps)
+                try savePickups(picks)
+            }
+        } catch {
+            result.errors.append(error.localizedDescription)
+        }
+        result.ok = result.errors.isEmpty
+        result.message = "\(result.newCaptures.count) new, \(result.unchanged) unchanged" + (result.errors.isEmpty ? "" : ", \(result.errors.count) failed")
+        try? appendSyncLog(result)
+        return result
+    }
+
+    /// Import capture files picked by hand (e.g. copied off the device another way).
+    public func importFiles(_ urls: [URL], rule: InGuitarRule) throws -> (added: Int, skipped: Int, errors: [String]) {
+        var caps = try loadCaptures()
+        var picks = try loadPickups()
+        try snapshot(reason: "before manual import")
+        var added = 0, skipped = 0
+        var errors: [String] = []
+        for u in urls {
+            do {
+                let bytes = try Data(contentsOf: u)
+                if try Sync.importBytes(bytes, fileName: u.lastPathComponent, deviceSize: bytes.count, caps: &caps, picks: &picks,
+                                        paths: paths, rule: rule) != nil { added += 1 } else { skipped += 1 }
+            } catch {
+                errors.append("\(u.lastPathComponent): \(error.localizedDescription)")
+            }
+        }
+        try saveCaptures(caps)
+        try savePickups(picks)
+        return (added, skipped, errors)
+    }
+
+    /// Rebuild captures.json from the raw archive (e.g. after a parser change). Keeps the user's pickup grouping.
+    public func reimportFromRaw(rule: InGuitarRule) throws -> (files: Int, captures: Int, errors: Int) {
+        try snapshot(reason: "before reimport from raw")
+        let old = try loadCaptures()
+        var picks = try loadPickups()
+        let byId = Dictionary(old.captures.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+
+        var files: [URL] = []
+        if let en = FileManager.default.enumerator(at: paths.raw, includingPropertiesForKeys: nil) {
+            for case let u as URL in en where u.pathExtension.lowercased() == "txt" { files.append(u) }
+        }
+        // Oldest raw folders first so versions are numbered in order.
+        files.sort { $0.path < $1.path }
+
+        var fresh = CapturesDb(captures: [], index: old.index)
+        for i in picks.pickups.indices { picks.pickups[i].captureIds = [] }
+        var errors = 0
+        let rawBase = paths.raw.standardizedFileURL.path
+        for u in files {
+            do {
+                let bytes = try Data(contentsOf: u)
+                let id = Sync.captureId(bytes)
+                let prev = byId[id]
+                let rel = "raw/" + String(u.standardizedFileURL.path.dropFirst(rawBase.count + 1))
+                let fileName = prev?.fileName ?? u.lastPathComponent.replacingOccurrences(of: #"__[0-9a-f]{8}\.txt$"#, with: ".txt", options: .regularExpression)
+                if var cap = try Sync.importBytes(bytes, fileName: fileName, deviceSize: prev?.deviceSize ?? bytes.count,
+                                                  caps: &fresh, picks: &picks, paths: paths, rule: rule, existingRawPath: rel),
+                   let prev, prev.pickupId != cap.pickupId,
+                   let keep = picks.pickups.firstIndex(where: { $0.id == prev.pickupId }) {
+                    // keep the user's grouping
+                    if let wrong = picks.pickups.firstIndex(where: { $0.id == cap.pickupId }) {
+                        picks.pickups[wrong].captureIds.removeAll { $0 == cap.id }
+                    }
+                    cap.pickupId = prev.pickupId
+                    picks.pickups[keep].captureIds.append(cap.id)
+                    if let ci = fresh.captures.firstIndex(where: { $0.id == cap.id }) { fresh.captures[ci].pickupId = prev.pickupId }
+                }
+            } catch {
+                errors += 1
+            }
+        }
+        picks.pickups.removeAll { $0.captureIds.isEmpty }
+        try saveCaptures(fresh)
+        try savePickups(picks)
+        return (files.count, fresh.captures.count, errors)
+    }
+
+    /// Re-apply the in-guitar rule to every capture (after changing it in Settings).
+    public func reapplyInGuitar(_ rule: InGuitarRule) throws -> Int {
+        var caps = try loadCaptures()
+        var changed = 0
+        for i in caps.captures.indices {
+            let v = rule.matches(fileName: caps.captures[i].fileName, integrity: caps.captures[i].integrity)
+            if v != caps.captures[i].inGuitar { caps.captures[i].inGuitar = v; changed += 1 }
+        }
+        if changed > 0 {
+            try snapshot(reason: "before re-applying in-guitar rule")
+            try saveCaptures(caps)
+        }
+        return changed
+    }
+}
+
+public enum Sync {
+    public static func sha256(_ d: Data) -> String {
+        SHA256.hash(data: d).map { String(format: "%02x", $0) }.joined()
+    }
+
+    public static func captureId(_ d: Data) -> String { String(sha256(d).prefix(16)) }
+
+    public static func slug(_ s: String) -> String {
+        let t = s.lowercased().replacingOccurrences(of: "[^a-z0-9]+", with: "-", options: .regularExpression)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+        return t.isEmpty ? "pickup" : t
+    }
+
+    public static func newPickup(name: String, existing: [Pickup]) -> Pickup {
+        let base = slug(name)
+        var id = base
+        var i = 2
+        while existing.contains(where: { $0.id == id }) { id = "\(base)-\(i)"; i += 1 }
+        let now = ISO.now()
+        return Pickup(id: id, name: name, captureIds: [], construction: [:], maker: "", model: "", serial: "", guitar: "",
+                      notes: "", tags: [], createdAt: now, updatedAt: now)
+    }
+
+    /// Store raw bytes (never overwritten), parse, and add to the in-memory DBs.
+    /// Returns the capture, or nil if those exact bytes are already known.
+    @discardableResult
+    public static func importBytes(_ bytes: Data, fileName: String, deviceSize: Int, caps: inout CapturesDb, picks: inout PickupsDb,
+                                   paths: DataPaths, rule: InGuitarRule, existingRawPath: String? = nil) throws -> Capture? {
+        let hash = sha256(bytes)
+        let id = String(hash.prefix(16))
+        if caps.captures.contains(where: { $0.id == id }) { return nil }
+
+        let stem = fileName.replacingOccurrences(of: #"\.txt$"#, with: "", options: [.regularExpression, .caseInsensitive])
+        let parsed = try TonefinderParser.parse(String(decoding: bytes, as: UTF8.self), fallbackName: stem)
+        let now = ISO.now()
+
+        var rawPath = existingRawPath
+        if rawPath == nil {
+            let day = parsed.measuredAt.map { String($0.prefix(10)) } ?? String(now.prefix(10))
+            let safe = stem.replacingOccurrences(of: #"[/\\:]"#, with: "_", options: .regularExpression)
+            let rel = "raw/\(day)/\(safe)__\(hash.prefix(8)).txt"
+            let abs = paths.rawFile(rel)
+            try FileManager.default.createDirectory(at: abs.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if !FileManager.default.fileExists(atPath: abs.path) {
+                try bytes.write(to: abs, options: .withoutOverwriting)
+            }
+            rawPath = rel
+        }
+
+        let previous = caps.captures.filter { $0.fileName == fileName }.max { $0.version < $1.version }
+        var pi = previous.flatMap { prev in picks.pickups.firstIndex { $0.id == prev.pickupId } }
+        if pi == nil {
+            picks.pickups.append(newPickup(name: parsed.name, existing: picks.pickups))
+            pi = picks.pickups.count - 1
+        }
+        let pIndex = pi!
+
+        let capture = Capture(
+            id: id, sha256: hash, fileName: fileName, deviceSize: deviceSize, rawPath: rawPath!, importedAt: now,
+            inGuitar: rule.matches(fileName: fileName, integrity: parsed.integrity),
+            version: (previous?.version ?? 0) + 1, previousId: previous?.id, pickupId: picks.pickups[pIndex].id,
+            name: parsed.name, measuredAt: parsed.measuredAt, comments: parsed.comments, metrics: parsed.metrics,
+            integrity: parsed.integrity, deviceDna: parsed.deviceDna, deviceConstruction: parsed.deviceConstruction,
+            meta: parsed.meta, data: parsed.data, hasUnloaded: parsed.hasUnloaded, hasLoaded: parsed.hasLoaded
+        )
+        caps.captures.append(capture)
+        picks.pickups[pIndex].captureIds.append(id)
+        picks.pickups[pIndex].updatedAt = now
+        return capture
+    }
+}
