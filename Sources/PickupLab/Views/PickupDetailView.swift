@@ -24,9 +24,10 @@ struct PickupDetailView: View {
                             DnaRadar(entries: [.init(id: view.id, dna: view.dna, color: Theme.gold, dashed: view.dnaSource == .estimated)])
                                 .frame(height: 190)
                             DnaBars(dna: view.dna)
+                            DnaSourceNote(estimated: view.dnaSource == .estimated)
                         }
                     } label: {
-                        HStack { Text("Tone DNA"); DnaSourceBadge(source: view.dnaSource) }
+                        HStack { Text("Tone DNA"); DnaSourceBadge(source: view.dnaSource, showDevice: true) }
                     }
                     .frame(width: 280)
                 }

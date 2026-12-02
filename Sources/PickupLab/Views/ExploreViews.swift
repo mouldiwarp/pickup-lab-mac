@@ -38,8 +38,11 @@ struct CompareView: View {
                         }
                         HStack(alignment: .top, spacing: 16) {
                             GroupBox("Tone DNA") {
-                                DnaRadar(entries: views.enumerated().map { i, v in .init(id: v.id, dna: v.dna, color: Theme.series(i), dashed: v.dnaSource == .estimated) })
-                                    .frame(height: 260)
+                                VStack(alignment: .leading, spacing: 6) {
+                                    DnaRadar(entries: views.enumerated().map { i, v in .init(id: v.id, dna: v.dna, color: Theme.series(i), dashed: v.dnaSource == .estimated) })
+                                        .frame(height: 260)
+                                    if views.contains(where: { $0.dnaSource == .estimated }) { DnaSourceNote(estimated: true, compare: true) }
+                                }
                             }
                             .frame(width: 320)
                             GroupBox("Measurements") { MetricTable(views: views) }

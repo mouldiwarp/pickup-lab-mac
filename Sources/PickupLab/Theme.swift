@@ -38,15 +38,42 @@ struct InGuitarBadge: View {
 
 struct DnaSourceBadge: View {
     var source: DnaSource
+    /// Also label ratings that came from the Tonefinder (used where there is room).
+    var showDevice = false
+
+    static let estimatedHelp = "Estimated by Pickup Lab, not a Tonefinder rating. The Tonefinder left Tone DNA blank for this capture, so Pickup Lab estimated it from the measured frequency response."
+    static let deviceHelp = "Tone DNA as rated by the Tonefinder."
+
     var body: some View {
         if source == .estimated {
-            Text("est. DNA")
-                .font(.system(size: 9, weight: .semibold))
-                .padding(.horizontal, 4).padding(.vertical, 1)
-                .overlay(RoundedRectangle(cornerRadius: 3).stroke(.secondary.opacity(0.5)))
-                .foregroundStyle(.secondary)
-                .help("The device left Tone DNA blank, so it is estimated from the frequency response")
+            chip("est. DNA").help(Self.estimatedHelp)
+        } else if showDevice {
+            chip("Tonefinder").help(Self.deviceHelp)
         }
+    }
+
+    private func chip(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 9, weight: .semibold))
+            .padding(.horizontal, 4).padding(.vertical, 1)
+            .overlay(RoundedRectangle(cornerRadius: 3).stroke(.secondary.opacity(0.5)))
+            .foregroundStyle(.secondary)
+    }
+}
+
+/// One line saying where Tone DNA ratings came from, for places that show a radar.
+struct DnaSourceNote: View {
+    var estimated: Bool
+    var compare = false
+    var body: some View {
+        Text(compare
+             ? "Dashed: estimated by Pickup Lab from the frequency response, not a Tonefinder rating."
+             : estimated
+             ? "Estimated by Pickup Lab from the frequency response. The Tonefinder did not rate this capture."
+             : "Rated by the Tonefinder.")
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 

@@ -110,6 +110,11 @@ struct ReportDocument {
                     SectionTitle("Tone DNA" + (v.dnaSource == .estimated ? " (estimated)" : ""))
                     DnaRadar(entries: [.init(id: v.id, dna: v.dna, color: color(i), dashed: v.dnaSource == .estimated)], labelColor: Self.muted)
                         .frame(width: 190, height: 190)
+                    Text(v.dnaSource == .estimated
+                         ? "Estimated by Pickup Lab from the measured response; not rated by the Tonefinder."
+                         : "Rated by the Tonefinder analyser.")
+                        .font(.system(size: 7.5)).foregroundStyle(Self.muted)
+                        .frame(width: 190, alignment: .leading).fixedSize(horizontal: false, vertical: true)
                 }
             }
             VStack(alignment: .leading, spacing: 6) {
@@ -179,6 +184,11 @@ struct ReportDocument {
                     DnaRadar(entries: views.enumerated().map { i, v in .init(id: v.id, dna: v.dna, color: color(i), dashed: v.dnaSource == .estimated) },
                              labelColor: Self.muted)
                         .frame(width: 210, height: 210)
+                    if views.contains(where: { $0.dnaSource == .estimated }) {
+                        Text("Dashed: estimated by Pickup Lab from the measured response; not rated by the Tonefinder.")
+                            .font(.system(size: 7.5)).foregroundStyle(Self.muted)
+                            .frame(width: 210, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     SectionTitle("Key figures")
@@ -287,7 +297,7 @@ struct ReportDocument {
         ("Resonant frequency", "The frequency where the response peaks. Unloaded is the pickup on its own. Loaded includes a cable and amp style load, and is closest to what you hear. A lower peak sounds warmer; a higher one sounds brighter and more open."),
         ("Peak (dB) and Q", "How tall and narrow the resonant peak is. A pronounced peak adds presence and bite; a flatter one sounds smoother."),
         ("In-guitar capture", "Measured with the pickup installed in the guitar, through its own pots and wiring. Always loaded, so no unloaded curve is shown."),
-        ("Tone DNA", "Five 0–100 ratings: Brightness, Clarity, Compression, Attack and Body. Where the analyser left them blank they are estimated from the measured response and marked as estimated."),
+        ("Tone DNA", "Five 0–100 ratings from the Tonefinder analyser: Brightness, Clarity, Compression, Attack and Body. Where the Tonefinder left them blank, Pickup Lab estimates them from the measured response. Estimates are marked as such, drawn dashed, and are not Tonefinder ratings."),
         ("Test integrity", "Self-checks recorded by the analyser during the measurement, such as fit confidence and signal level."),
     ]
 }

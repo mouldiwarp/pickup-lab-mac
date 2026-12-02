@@ -207,4 +207,10 @@ Tone DNA is the analyser's 0–100 rating of **brightness, clarity, compression,
 - If enough captures in your library have analyser ratings, Pickup Lab fits a model to them and uses that (typically within ±5–9 points).
 - Otherwise it uses a fixed formula based on resonance, peak, inductance, resistance, Q and low-mid energy.
 
-Estimated ratings are always marked **est. DNA** and drawn dashed. They never replace ratings from the analyser.
+Tone DNA is the Tonefinder's own rating scale, so Pickup Lab is careful to show where every rating came from:
+
+- Estimated ratings are always drawn **dashed** and marked **est. DNA**. Hover over the badge for an explanation.
+- The pickup page says "Rated by the Tonefinder" or "Estimated by Pickup Lab" under the radar, and shows a **Tonefinder** badge when the analyser supplied the ratings.
+- On Compare, and in PDF reports, a note explains that dashed radars are Pickup Lab estimates and not Tonefinder ratings. The report glossary says the same.
+
+Estimates never replace ratings from the analyser.
