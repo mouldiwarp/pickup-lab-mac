@@ -240,6 +240,13 @@ struct SyncStatusPanel: View {
 
 /// App name at the top of the sidebar, so it's identifiable in full screen where there's no title bar.
 struct AppNameHeader: View {
+    static let version: String = {
+        let info = Bundle.main.infoDictionary
+        let v = info?["CFBundleShortVersionString"] as? String ?? "dev"
+        let b = info?["CFBundleVersion"] as? String
+        return b.map { "Version \(v) (\($0))" } ?? "Version \(v)"
+    }()
+
     var body: some View {
         HStack(spacing: 9) {
             Image(nsImage: NSApp.applicationIconImage)
@@ -254,6 +261,11 @@ struct AppNameHeader: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                     .foregroundStyle(.secondary)
+                Text(Self.version)
+                    .font(.system(size: 9.5).monospacedDigit())
+                    .lineLimit(1)
+                    .foregroundStyle(.tertiary)
+                    .help("Pickup Lab version and build number")
             }
             Spacer(minLength: 0)
         }

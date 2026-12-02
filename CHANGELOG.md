@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Library sorting:** sort the cards by date, name, construction, any measured value (resistance, inductance, capacitance, resonances, Q, peak level, magnet strength) or Tone DNA axis, ascending or descending. The value being sorted on is shown on each card. The choice is remembered.
+- **Version in the sidebar:** the version and build number are shown under "Built for the Tonefinder".
 - **Column sorting in tables:** click a column title in Bulk Edit, Hidden & Archived or Device Files to sort by it, and click again to reverse. Blank values always go last. Bulk Edit also has a Captured date column.
 
 ## 0.1.3
