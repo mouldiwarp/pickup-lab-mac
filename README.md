@@ -28,7 +28,7 @@ branded PDF report you can ship with a build.
   - **Sound Target:** rank pickups against DNA sliders.
   - **Load Simulator:** an RLC model with cable, pots, tone cap and amp input. The volume pot is modelled as an audio-taper divider, with optional treble bleed networks across it: capacitor only, capacitor + resistor in series (Kinman style), or series resistor + capacitor with a resistor across it (Fender American Professional style), each with typical values. The Y axis stays fixed while you change values.
   - **Neck/Bridge Pairing:** suggests matched pairs.
-- **Reports.** 1–3 pickups, exported as an A4 or US Letter PDF. Includes a cover, a page per pickup, a comparison, an "in a typical guitar" model and a glossary. Company name, logo, footer and sign-off are set in Settings. Every export gets its own date-and-time-stamped file.
+- **Reports.** 1–3 pickups, exported as an A4 or US Letter PDF. Includes a cover, a page per pickup (with a key-figures table: unloaded, loaded and in-guitar resonant peak, peak boost and Q, plus DC resistance and inductance), a comparison, an "in a typical guitar" model and a glossary. Company name, logo, footer and sign-off are set in Settings. Every export gets its own date-and-time-stamped file.
 - **Estimated Tone DNA.** When the analyser leaves the Tone DNA ratings blank, they are estimated from the measured response and clearly marked "est.".
 
 ## Device safety

@@ -367,6 +367,10 @@ struct LoadSimView: View {
                 SwiftUI.Section("Knobs") {
                     LabeledContent("Volume \(String(format: "%.1f", volumeKnob))") { Slider(value: $volumeKnob, in: 0...10) }.disabled(base.volumeKohm == 0)
                     LabeledContent("Tone \(String(format: "%.1f", toneKnob))") { Slider(value: $toneKnob, in: 0...10) }.disabled(base.toneCapNf == 0)
+                    if toneKnob < 2 && base.toneCapNf > 0 {
+                        Text("Near 0 the tone cap sits almost directly across the pickup and resonates with its inductance, so a lower, broader bump appears (the \u{201C}woman tone\u{201D} effect). This is real circuit behaviour, not a glitch.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 BleedSection(bleed: $bleed, showWithoutBleed: $showWithoutBleed, volumeKnob: volumeKnob, hasVolume: base.volumeKohm > 0)
                 SwiftUI.Section("Chart") {

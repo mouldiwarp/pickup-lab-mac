@@ -113,8 +113,12 @@ struct ReportDocument {
                 }
             }
             VStack(alignment: .leading, spacing: 6) {
+                SectionTitle("Key figures")
+                KeyFiguresTable(view: v)
+            }
+            VStack(alignment: .leading, spacing: 6) {
                 SectionTitle("Frequency response")
-                BodePlot(series: printSeries(v, i), showLegend: true).frame(height: 210)
+                BodePlot(series: printSeries(v, i), showLegend: true).frame(height: 190)
                     .environment(\.colorScheme, .light)
             }
             VStack(alignment: .leading, spacing: 6) {
@@ -348,6 +352,76 @@ struct SpecTable: View {
                     }
                 }
             }
+        }
+    }
+}
+
+/// Resonance, peak boost and Q for the unloaded and loaded bench response (and in-guitar, if captured),
+/// with DC resistance and inductance underneath.
+struct KeyFiguresTable: View {
+    var view: PickupView
+
+    struct Column { var title: String; var hz: Double?; var db: Double?; var q: Double? }
+
+    var columns: [Column] {
+        var cols: [Column] = []
+        if let b = view.bench {
+            cols.append(Column(title: "Unloaded", hz: b.metrics.selfResonantHz, db: b.metrics.selfResonantPeakDb, q: b.metrics.qUnloaded))
+            cols.append(Column(title: "Loaded", hz: b.metrics.loadedResonantHz, db: b.metrics.loadedResonantPeakDb, q: b.metrics.qLoaded))
+        }
+        if let g = view.inGuitar {
+            cols.append(Column(title: "In guitar", hz: g.metrics.loadedResonantHz, db: g.metrics.loadedResonantPeakDb, q: g.metrics.qLoaded))
+        }
+        return cols
+    }
+
+    /// DC and inductance come from the bench capture when there is one.
+    var source: Capture { view.bench ?? view.primary }
+
+    func fmt(_ k: MetricKey, _ v: Double?) -> String { v == nil ? "—" : Metric.def(k).format(v) }
+
+    var body: some View {
+        let cols = columns
+        let m = source.metrics
+        VStack(alignment: .leading, spacing: 8) {
+            Grid(alignment: .leading, horizontalSpacing: 22, verticalSpacing: 4) {
+                GridRow {
+                    Text("")
+                    ForEach(cols.indices, id: \.self) { i in
+                        Text(cols[i].title.uppercased()).font(.system(size: 8, weight: .bold)).tracking(1).foregroundStyle(ReportDocument.muted)
+                    }
+                }
+                rule
+                line("Resonant peak", cols.map { fmt(.loadedResonantHz, $0.hz) })
+                rule
+                line("Peak boost", cols.map { fmt(.loadedResonantPeakDb, $0.db) })
+                rule
+                line("Q", cols.map { fmt(.qLoaded, $0.q) })
+                rule
+            }
+            HStack(spacing: 22) {
+                figure("DC resistance", fmt(.resistance, m.resistance))
+                if m.resistance20C != nil { figure("DC at 20 °C", fmt(.resistance20C, m.resistance20C)) }
+                figure("Inductance", fmt(.inductanceH, m.inductanceH))
+            }
+        }
+    }
+
+    var rule: some View { Rectangle().fill(ReportDocument.rule).frame(height: 0.5).gridCellUnsizedAxes(.horizontal) }
+
+    func line(_ label: String, _ values: [String]) -> some View {
+        GridRow {
+            Text(label).font(.system(size: 9)).foregroundStyle(ReportDocument.muted)
+            ForEach(values.indices, id: \.self) { i in
+                Text(values[i]).font(.system(size: 10, weight: .medium).monospacedDigit()).foregroundStyle(ReportDocument.ink)
+            }
+        }
+    }
+
+    func figure(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(label.uppercased()).font(.system(size: 7.5, weight: .semibold)).tracking(1).foregroundStyle(ReportDocument.muted)
+            Text(value).font(.system(size: 11, weight: .semibold).monospacedDigit()).foregroundStyle(ReportDocument.ink)
         }
     }
 }
