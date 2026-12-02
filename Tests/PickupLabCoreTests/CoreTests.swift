@@ -614,3 +614,98 @@ final class FakeDeletingDevice: DeletingDeviceSource, @unchecked Sendable {
         #expect(try await store.loadPickups().pickups.count == before.count)
     }
 }
+
+@Suite struct BackupTests {
+    func library(_ files: [String]) async throws -> (Store, URL) {
+        let root = tempRoot()
+        let store = Store(paths: DataPaths(root: root))
+        var dev: [String: Data] = [:]
+        for f in files { dev[f] = try fixture(f) }
+        _ = await store.sync(from: FakeDevice(dev))
+        return (store, root)
+    }
+
+    func pickup(_ store: Store, _ name: String) async throws -> Pickup {
+        try #require(try await store.loadPickups().pickups.first { $0.name == name })
+    }
+
+    @Test func exportImportMergesAndResolvesConflicts() async throws {
+        let (a, rootA) = try await library(["G_PAF.txt", "PAF_BRIDGE.txt", "SEYMOUR_-_JB.txt"])
+        let (b, rootB) = try await library(["G_PAF.txt", "GIBSON_BURST2_#1.txt"])
+        defer { try? FileManager.default.removeItem(at: rootA); try? FileManager.default.removeItem(at: rootB) }
+
+        var pa = try await pickup(a, "G_PAF"); pa.maker = "Maker A"; pa.notes = "from A"
+        try await a.updatePickup(pa)
+        var pb = try await pickup(b, "G_PAF"); pb.maker = "Maker B"
+        try await b.updatePickup(pb)
+
+        let zip = rootA.appending(path: "out/\(Store.backupFileName())")
+        let m = try await a.exportBackup(to: zip, appVersion: "test")
+        #expect(m.pickups == 3 && m.captures == 3 && m.rawFiles == 3)
+        #expect(FileManager.default.fileExists(atPath: zip.path))
+
+        let backup = try Store.openBackup(zip)
+        defer { Store.discard(backup) }
+        let plan = try await b.planImport(backup)
+        #expect(plan.newPickups.map(\.name).sorted() == ["PAF_BRIDGE", "SEYMOUR_-_JB"])
+        #expect(plan.newCaptures.count == 2)
+        #expect(plan.onlyInLibrary == 1)
+        let conflict = try #require(plan.conflicts.first)
+        #expect(plan.conflicts.count == 1 && conflict.mine.name == "G_PAF")
+        #expect(conflict.changes.map(\.field) == ["Maker", "Notes"])
+
+        let r = try await b.applyBackup(backup, choices: [conflict.id: .useBackup])
+        #expect(r.pickupsAdded == 2 && r.capturesAdded == 2 && r.conflictsFromBackup == 1 && r.rawFilesCopied == 2)
+        let after = try await b.loadPickups().pickups
+        #expect(after.count == 4)
+        #expect(after.first { $0.name == "G_PAF" }?.maker == "Maker A")
+        // Every capture belongs to exactly one pickup, and raw files are in place.
+        let caps = try await b.loadCaptures().captures
+        #expect(caps.count == 4)
+        for c in caps {
+            #expect(after.filter { $0.captureIds.contains(c.id) }.map(\.id) == [c.pickupId])
+            #expect(FileManager.default.fileExists(atPath: b.paths.rawFile(c.rawPath).path))
+        }
+        // Importing the same backup again finds nothing to do.
+        #expect(try await b.planImport(backup).isEmpty)
+    }
+
+    @Test func keepMineAndDeletedPickupsStayDeletedUnlessRestored() async throws {
+        let (a, rootA) = try await library(["G_PAF.txt", "PAF_BRIDGE.txt"])
+        let (b, rootB) = try await library(["G_PAF.txt", "PAF_BRIDGE.txt"])
+        defer { try? FileManager.default.removeItem(at: rootA); try? FileManager.default.removeItem(at: rootB) }
+        var pa = try await pickup(a, "G_PAF"); pa.tags = ["a"]; try await a.updatePickup(pa)
+        var pb = try await pickup(b, "G_PAF"); pb.tags = ["b"]; try await b.updatePickup(pb)
+        let gone = try await pickup(b, "PAF_BRIDGE")
+        try await b.deleteFromLibrary([gone.id])
+
+        let zip = rootA.appending(path: "backup.zip")
+        try await a.exportBackup(to: zip, appVersion: "test")
+        let backup = try Store.openBackup(zip)
+        defer { Store.discard(backup) }
+        let plan = try await b.planImport(backup)
+        #expect(plan.newPickups.isEmpty && plan.deletedHere.count == 1 && plan.conflicts.count == 1)
+
+        _ = try await b.applyBackup(backup, choices: [:]) // default keeps mine, no restore
+        #expect(try await pickup(b, "G_PAF").tags == ["b"])
+        #expect(try await b.loadPickups().pickups.count == 1)
+
+        let r = try await b.applyBackup(backup, choices: [:], restore: Set(plan.deletedHere.map(\.id)))
+        #expect(r.capturesRestored == 1 && r.pickupsAdded == 1)
+        #expect(try await b.loadPickups().pickups.count == 2)
+        #expect(try await b.loadCaptures().deletedIds == nil)
+    }
+
+    @Test func rejectsZipsThatAreNotBackups() throws {
+        let root = tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let src = root.appending(path: "junk")
+        try FileManager.default.createDirectory(at: src, withIntermediateDirectories: true)
+        try Data("hi".utf8).write(to: src.appending(path: "a.txt"))
+        let zip = root.appending(path: "junk.zip")
+        try Zip.run(["-c", "-k", "--keepParent", src.path, zip.path])
+        #expect(throws: BackupError.self) { try Store.openBackup(zip) }
+        #expect(Store.safeRelative("raw/../../etc/passwd") == nil)
+        #expect(Store.safeRelative("raw/2026-12-01/A.txt") == "2026-12-01/A.txt")
+    }
+}

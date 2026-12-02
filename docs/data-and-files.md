@@ -79,6 +79,20 @@ In-guitar captures have no unloaded column (all `nan`).
 - The newest 20 are kept (**Settings → Storage → Backups to keep**). Raw captures are never removed by this.
 - **Settings → Maintenance → Restore…** puts one back. A snapshot of the current state is taken first, so a restore can be undone too.
 
+## Backup files
+
+**Export backup** writes `PickupLab-Backup-YYYY-MM-DD_HHMM.zip` containing:
+
+```
+manifest.json      format, app version, date, counts
+db/                captures.json, pickups.json, sync-log.json, updates.json
+config/            options.json, logo, background
+reports/specs/     records of reports you've made
+raw/YYYY-MM-DD/    every raw capture file
+```
+
+**Import backup** merges by ID: captures by their checksum-based ID, pickups by pickup ID. It never removes anything from the library, and takes a snapshot first. See [Backup files](user-guide.md#backup-files).
+
 ## Rebuilding
 
 **Settings → Maintenance → Rebuild library from raw files…** re-reads every raw file and rebuilds `captures.json`. Use it after updating the app if the parser has improved. Your pickups, construction details, notes and status are kept, and deleted pickups stay deleted.

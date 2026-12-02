@@ -21,6 +21,12 @@ struct PickupLabApp: App {
                 Button("Import Capture Files…") { ImportPanel.run(model) }
                     .keyboardShortcut("i", modifiers: [.command, .shift])
                 Divider()
+                Button("Export Backup…") { model.exportBackup() }
+                    .keyboardShortcut("b", modifiers: [.command, .shift])
+                    .disabled(model.backupBusy)
+                Button("Import Backup…") { model.chooseBackupToImport() }
+                    .disabled(model.backupBusy)
+                Divider()
                 Button("Show Data Folder in Finder") { model.reveal(model.paths.root) }
             }
             CommandMenu("Go") {
@@ -126,6 +132,7 @@ struct RootView: View {
             }
         }
         .animation(.default, value: model.toast)
+        .sheet(item: $model.backupImport) { session in ImportBackupSheet(session: session) }
         .alert(updateTitle, isPresented: Binding(get: { model.updatePrompt != nil }, set: { if !$0 { model.updatePrompt = nil } }),
                presenting: model.updatePrompt) { us in
             Button("Accept update\(us.count == 1 ? "" : "s")") { Task { await model.acceptUpdates(us.map(\.id)) } }

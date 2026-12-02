@@ -105,6 +105,9 @@ final class AppModel {
     }
     var nextCheck: Date?
     var toast: String?
+    /// A backup file opened for import, waiting for the user to review it.
+    var backupImport: BackupImportSession?
+    var backupBusy = false
     var connectionTest: String?
 
     private var autoSyncTask: Task<Void, Never>?
@@ -127,6 +130,10 @@ final class AppModel {
 
     func start() async {
         await reload()
+        // For demos and testing: PICKUPLAB_OPEN_BACKUP=/path/backup.zip opens the import review on launch.
+        if let b = ProcessInfo.processInfo.environment["PICKUPLAB_OPEN_BACKUP"], !b.isEmpty {
+            openBackupForImport(URL(filePath: b))
+        }
         if config.syncOnLaunch && deviceConfigured { await sync() }
         scheduleAutoSync()
         scheduleFullCheck()

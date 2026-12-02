@@ -93,6 +93,8 @@ The lists behind the construction fields: pickup type, position, magnet type and
 | --- | --- |
 | Import capture files… | Adds `.txt` files from disk, for example captures copied off the analyser another way, or a raw backup of a deleted pickup |
 | Rebuild library from raw files… | Re-reads every raw backup and rebuilds the captures database. Your pickups, construction details and notes are kept. Deleted pickups stay deleted. |
+| Export backup… | Saves a date-and-time-stamped `.zip` of the database, lists, logo, background, report records and every raw capture file. Same as **File → Export Backup…** (⇧⌘B). |
+| Import backup… | Compares a backup `.zip` with the library, lets you resolve conflicts pickup by pickup, then merges it. See [Backup files](user-guide.md#backup-files). |
 | Restore… | Restores the database and lists from one of the automatic backups. A backup of the current state is taken first. |
 
 ## Using a different settings file

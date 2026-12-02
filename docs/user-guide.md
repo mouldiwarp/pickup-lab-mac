@@ -157,6 +157,29 @@ A later sync never brings back a hidden, archived or deleted pickup.
 
 Importing a raw file by hand (**Settings → Maintenance → Import**) restores a deleted capture. Nothing on the analyser is touched.
 
+## Backup files
+
+**File → Export Backup…** (⇧⌘B), or **Settings → Maintenance → Export backup…**, saves your whole library as one file named with the date and time, for example `PickupLab-Backup-2026-12-02_1530.zip`. It goes in the backups folder unless you choose somewhere else. It holds:
+
+- the library database (captures, pickups, sync log, pending updates)
+- your dropdown lists, logo and background
+- the records of reports you've made
+- every raw capture file
+
+Use it to keep a copy off this Mac, or to move your library to another Mac.
+
+**File → Import Backup…** compares a backup with your library and shows what would change before anything happens:
+
+![Import backup review](images/import-backup.png)
+
+- **New pickups and captures** in the backup are added, with their raw files.
+- **Conflicts:** pickups edited differently in the two places are listed side by side, field by field. Choose **Keep mine** or **Use backup** for each, or use **Set all**. The default is **Newest wins**. Measured values come from the raw files, so they can't conflict; only your own details (maker, notes, tags, construction and so on) can.
+- **Deleted here:** captures you deleted from this library stay deleted unless you tick **Restore**.
+- **Only in your library:** always kept. Importing never removes anything.
+- New dropdown values and report records are added; your logo and background are only copied if you don't have one.
+
+A snapshot is taken before importing, so **Settings → Maintenance → Restore** can undo it. Importing the same backup twice finds nothing to do.
+
 ## Explore tools
 
 ### Tone Map

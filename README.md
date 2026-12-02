@@ -29,6 +29,7 @@ Download `PickupLab.zip` from the [latest release](https://github.com/mouldiwarp
 - **Sync.** While the app is open it checks the analyser on a timer (default every 10 minutes) and when it launches. Only files that are new or changed are downloaded. A full checksum check runs every 24 hours (configurable) to catch edits that kept the same size. Changed copies of captures you already have are held on an **Updates** page with a "Data change detected… Accept update?" prompt; accepted ones become new versions, never overwriting anything.
 - **Device Files.** See what's on the analyser, whether each file has a verified local backup, and delete files from the device once they're safely copied.
 - **Hide and archive.** Take pickups out of the library without losing anything; bring them back from the Hidden & Archived page.
+- **Backup files.** Export the whole library, raw captures included, to one date-stamped `.zip`. Import a backup into any library, with a side-by-side review of conflicting edits before anything changes.
 - **Delete from library.** From the Hidden & Archived page, permanently remove pickups and their captures. A backup is taken first, raw files are kept unless you choose to move them to the Trash, and a later sync or rebuild won't bring them back. Importing the raw file by hand restores a capture.
 - **Bulk Edit.** A table of every pickup's editable details (name, status, maker, model, serial, guitar, tags and construction fields), with "set on selected" for changing many at once, and spreadsheet-style sorting by clicking any column title. Measured values and anything the analyser supplied are shown with a lock and can't be changed, here or on the pickup page; the store enforces this too.
 - **Library.** A card per pickup with a mini frequency response, Tone DNA radar and key figures, sortable by date, name, construction, any measured value or Tone DNA axis.
@@ -103,7 +104,7 @@ PICKUPLAB_LIVE_HOST=192.168.1.50 PICKUPLAB_LIVE_DATA="~/Documents/Pickup Lab" sw
 | Reports | Company name, logo, footer, sign-off, paper size, open the PDF after export |
 | Load model | Default cable capacitance, pots, tone cap and amp input for the "typical guitar" model |
 | Dropdowns | Edit the construction lists: add, rename, reorder, archive, aliases for device values |
-| Maintenance | Import `.txt` files, rebuild from raw backups, restore a backup |
+| Maintenance | Export or import a backup file, import `.txt` files, rebuild from raw backups, restore a snapshot |
 
 App settings are stored in `~/Library/Application Support/PickupLab/config.json`. Everything else lives in the data folder. Set `PICKUPLAB_CONFIG` to use a different settings file.
 

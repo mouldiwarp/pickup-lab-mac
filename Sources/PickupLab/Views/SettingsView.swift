@@ -270,7 +270,17 @@ struct MaintenanceSettings: View {
             } header: { Text("Data") } footer: {
                 Text("Rebuilding re-parses every raw file (useful after an app update). Pickup groupings, construction details and notes are kept. A backup is taken first.")
             }
-            SwiftUI.Section("Backups") {
+            SwiftUI.Section {
+                HStack {
+                    Button("Export backup…") { model.exportBackup() }
+                    Button("Import backup…") { model.chooseBackupToImport() }
+                    if model.backupBusy { ProgressView().controlSize(.small) }
+                }
+                .disabled(model.backupBusy)
+            } header: { Text("Backup files") } footer: {
+                Text("Export saves one date-and-time-stamped .zip with your library database, dropdown lists, report records, logo, background and every raw capture file. Import compares a backup with your library and lets you choose, pickup by pickup, which copy to keep before anything changes.")
+            }
+            SwiftUI.Section("Automatic snapshots") {
                 if backups.isEmpty { Text("No backups yet").foregroundStyle(.secondary) }
                 ForEach(backups, id: \.0) { name, reason in
                     HStack {
