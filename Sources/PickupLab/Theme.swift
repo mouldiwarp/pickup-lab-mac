@@ -118,3 +118,43 @@ struct PickupPicker: View {
         }
     }
 }
+
+/// A number you can type into (Tab between fields, Return to apply) with a stepper alongside.
+/// Typed values are clamped to `range`.
+struct NumberField: View {
+    @Binding var value: Double
+    var range: ClosedRange<Double>
+    var step: Double
+    var unit: String
+    /// Shown next to the field when the value is 0, e.g. "none".
+    var zeroNote: String? = nil
+    var width: CGFloat = 72
+
+    private var clamped: Binding<Double> {
+        Binding(get: { value }, set: { value = min(max($0, range.lowerBound), range.upperBound) })
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            TextField("", value: clamped, format: .number.precision(.fractionLength(0...2)).grouping(.never))
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .multilineTextAlignment(.trailing)
+                .monospacedDigit()
+                .frame(width: width)
+            Text(unit).foregroundStyle(.secondary).fixedSize()
+            Stepper("", value: clamped, in: range, step: step).labelsHidden()
+            if let zeroNote, value == 0 {
+                Text(zeroNote).font(.caption).foregroundStyle(.secondary).fixedSize()
+            }
+        }
+    }
+}
+
+extension NumberField {
+    /// Integer flavour.
+    init(int: Binding<Int>, range: ClosedRange<Int>, step: Int = 1, unit: String, zeroNote: String? = nil, width: CGFloat = 72) {
+        self.init(value: Binding(get: { Double(int.wrappedValue) }, set: { int.wrappedValue = Int($0.rounded()) }),
+                  range: Double(range.lowerBound)...Double(range.upperBound), step: Double(step), unit: unit, zeroNote: zeroNote, width: width)
+    }
+}

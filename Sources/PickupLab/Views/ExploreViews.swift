@@ -346,11 +346,11 @@ struct LoadSimView: View {
         HStack(alignment: .top, spacing: 0) {
             Form {
                 SwiftUI.Section("Guitar circuit") {
-                    LabeledContent("Cable") { Stepper("\(Int(base.cablePf)) pF", value: bind(\.cablePf, base), in: 0...3000, step: 50) }
-                    LabeledContent("Volume pot") { Stepper(base.volumeKohm == 0 ? "None" : "\(Int(base.volumeKohm)) kΩ", value: bind(\.volumeKohm, base), in: 0...1000, step: 50) }
-                    LabeledContent("Tone pot") { Stepper("\(Int(base.toneKohm)) kΩ", value: bind(\.toneKohm, base), in: 0...1000, step: 50) }
-                    LabeledContent("Tone cap") { Stepper(base.toneCapNf == 0 ? "None" : "\(String(format: "%g", base.toneCapNf)) nF", value: bind(\.toneCapNf, base), in: 0...100, step: 1) }
-                    LabeledContent("Amp input") { Stepper("\(Int(base.ampInputKohm)) kΩ", value: bind(\.ampInputKohm, base), in: 100...10000, step: 100) }
+                    LabeledContent("Cable") { NumberField(value: bind(\.cablePf, base), range: 0...3000, step: 50, unit: "pF") }
+                    LabeledContent("Volume pot") { NumberField(value: bind(\.volumeKohm, base), range: 0...1000, step: 50, unit: "kΩ", zeroNote: "none") }
+                    LabeledContent("Tone pot") { NumberField(value: bind(\.toneKohm, base), range: 0...1000, step: 50, unit: "kΩ") }
+                    LabeledContent("Tone cap") { NumberField(value: bind(\.toneCapNf, base), range: 0...100, step: 1, unit: "nF", zeroNote: "none") }
+                    LabeledContent("Amp input") { NumberField(value: bind(\.ampInputKohm, base), range: 100...10000, step: 100, unit: "kΩ") }
                 }
                 SwiftUI.Section("Knobs") {
                     LabeledContent("Volume \(String(format: "%.1f", volumeKnob))") { Slider(value: $volumeKnob, in: 0...10) }.disabled(base.volumeKohm == 0)
@@ -372,7 +372,9 @@ struct LoadSimView: View {
                     Spacer()
                 }
                 BodePlot(series: sims.map { v, r, i in BodeSeries(id: v.id, label: v.name, color: Theme.series(i), points: r.points) },
-                         yLabel: "dB (modelled)").frame(minHeight: 320)
+                         yLabel: "dB (modelled)",
+                         peaks: sims.map { v, r, i in PeakMarker(id: v.id, f: r.peakHz, db: r.peakDb, color: Theme.series(i)) })
+                    .frame(minHeight: 320)
                 Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 4) {
                     GridRow { Text("Pickup"); Text("Modelled peak"); Text("Peak level") }.font(.caption).foregroundStyle(.secondary)
                     ForEach(sims, id: \.0.id) { v, r, i in

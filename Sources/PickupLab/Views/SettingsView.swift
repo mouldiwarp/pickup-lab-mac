@@ -83,7 +83,7 @@ struct StorageSettings: View {
                 FolderField(title: "Raw captures", path: $c.rawFolder, placeholder: "Data folder/raw")
                 FolderField(title: "Reports (PDF)", path: $c.reportsFolder, placeholder: "Data folder/reports")
                 FolderField(title: "Backups", path: $c.backupsFolder, placeholder: "Data folder/backups")
-                Stepper("Keep \(c.backupsToKeep) backups", value: $c.backupsToKeep, in: 1...500)
+                LabeledContent("Backups to keep") { NumberField(int: $c.backupsToKeep, range: 1...500, unit: "") }
             } header: { Text("Locations (optional overrides)") } footer: {
                 Text("Raw captures are the untouched files from the device, filed by date, and are never overwritten. A snapshot of db/ and config/ is taken before every change.")
             }
@@ -120,10 +120,10 @@ struct DeviceSettings: View {
                 Text("Read-only. The app only ever requests the file list (/serverFiles) and individual .txt captures. It never calls the device's delete, reset, upgrade or clock pages, and needs no password (the device login is only a browser-side check).")
             }
             SwiftUI.Section("Timing") {
-                LabeledContent("List timeout") { Stepper("\(Int(c.listTimeoutSeconds)) s", value: $c.listTimeoutSeconds, in: 1...60) }
-                LabeledContent("Download timeout") { Stepper("\(Int(c.downloadTimeoutSeconds)) s", value: $c.downloadTimeoutSeconds, in: 2...120) }
-                LabeledContent("Retries per file") { Stepper("\(c.retries)", value: $c.retries, in: 0...5) }
-                LabeledContent("Pause between downloads") { Stepper("\(c.delayBetweenDownloadsMs) ms", value: $c.delayBetweenDownloadsMs, in: 0...5000, step: 100) }
+                LabeledContent("List timeout") { NumberField(value: $c.listTimeoutSeconds, range: 1...60, step: 1, unit: "s") }
+                LabeledContent("Download timeout") { NumberField(value: $c.downloadTimeoutSeconds, range: 2...120, step: 1, unit: "s") }
+                LabeledContent("Retries per file") { NumberField(int: $c.retries, range: 0...5, unit: "") }
+                LabeledContent("Pause between downloads") { NumberField(int: $c.delayBetweenDownloadsMs, range: 0...5000, step: 100, unit: "ms") }
             }
             SwiftUI.Section("Sync") {
                 Picker("Auto-sync", selection: $c.autoSyncMinutes) {
@@ -189,11 +189,11 @@ struct LoadSettings: View {
     var body: some View {
         ConfigForm(footer: "Used by the Load Simulator and the report's \"In a typical guitar\" page.") { $c in
             SwiftUI.Section("Standard guitar load") {
-                LabeledContent("Cable capacitance") { Stepper("\(Int(c.load.cablePf)) pF", value: $c.load.cablePf, in: 0...3000, step: 50) }
-                LabeledContent("Volume pot") { Stepper("\(Int(c.load.volumeKohm)) kΩ", value: $c.load.volumeKohm, in: 0...1000, step: 50) }
-                LabeledContent("Tone pot") { Stepper("\(Int(c.load.toneKohm)) kΩ", value: $c.load.toneKohm, in: 0...1000, step: 50) }
-                LabeledContent("Tone capacitor") { Stepper("\(String(format: "%g", c.load.toneCapNf)) nF", value: $c.load.toneCapNf, in: 0...100, step: 1) }
-                LabeledContent("Amp input impedance") { Stepper("\(Int(c.load.ampInputKohm)) kΩ", value: $c.load.ampInputKohm, in: 100...10000, step: 100) }
+                LabeledContent("Cable capacitance") { NumberField(value: $c.load.cablePf, range: 0...3000, step: 50, unit: "pF") }
+                LabeledContent("Volume pot") { NumberField(value: $c.load.volumeKohm, range: 0...1000, step: 50, unit: "kΩ", zeroNote: "none") }
+                LabeledContent("Tone pot") { NumberField(value: $c.load.toneKohm, range: 0...1000, step: 50, unit: "kΩ") }
+                LabeledContent("Tone capacitor") { NumberField(value: $c.load.toneCapNf, range: 0...100, step: 1, unit: "nF", zeroNote: "none") }
+                LabeledContent("Amp input impedance") { NumberField(value: $c.load.ampInputKohm, range: 100...10000, step: 100, unit: "kΩ") }
                 Button("Restore standard values") { $c.load.wrappedValue = .standard }
             }
         }

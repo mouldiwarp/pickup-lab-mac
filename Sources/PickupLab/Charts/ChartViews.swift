@@ -33,6 +33,16 @@ extension BodeSeries {
 }
 
 /// Magnitude response on a log-frequency axis.
+/// A labelled point on a Bode plot, e.g. a resonant peak.
+struct PeakMarker: Identifiable {
+    var id: String
+    var f: Double
+    var db: Double
+    var color: Color
+    var label: String? = nil
+    var text: String { label ?? "\(Fmt.hz(f))  \(Fmt.db(db))" }
+}
+
 struct BodePlot: View {
     var series: [BodeSeries]
     var yLabel = "dB"
@@ -40,6 +50,19 @@ struct BodePlot: View {
     var fMax: Double = 20000
     var showLegend = true
     var compact = false
+    var peaks: [PeakMarker] = []
+
+    /// Stacks labels of peaks that sit close together so they don't overlap.
+    private var peakLayout: [(marker: PeakMarker, level: Int)] {
+        var out: [(marker: PeakMarker, level: Int)] = []
+        for m in peaks.filter({ $0.f >= fMin && $0.f <= fMax && $0.f.isFinite && $0.db.isFinite }).sorted(by: { $0.f < $1.f }) {
+            let near = out.filter { abs(log10($0.marker.f / m.f)) < 0.18 }.map(\.level)
+            var level = 0
+            while near.contains(level) { level += 1 }
+            out.append((m, level))
+        }
+        return out
+    }
 
     private static let ticks: [Double] = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]
 
@@ -52,6 +75,25 @@ struct BodePlot: View {
                         .lineStyle(StrokeStyle(lineWidth: compact ? 1.2 : 1.8, dash: s.dashed ? [5, 3] : []))
                         .interpolationMethod(.monotone)
                 }
+            }
+            ForEach(peakLayout, id: \.marker.id) { item in
+                RuleMark(x: .value("Hz", item.marker.f))
+                    .foregroundStyle(item.marker.color.opacity(0.35))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                PointMark(x: .value("Hz", item.marker.f), y: .value(yLabel, item.marker.db))
+                    .foregroundStyle(item.marker.color)
+                    .symbolSize(compact ? 18 : 45)
+                    .annotation(position: .top, spacing: 6 + CGFloat(item.level) * 20,
+                                overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
+                        if !compact {
+                            Text(item.marker.text)
+                                .font(.caption2.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(item.marker.color)
+                                .padding(.horizontal, 5).padding(.vertical, 2)
+                                .background(.background.opacity(0.85), in: RoundedRectangle(cornerRadius: 4))
+                                .overlay(RoundedRectangle(cornerRadius: 4).stroke(item.marker.color.opacity(0.5), lineWidth: 0.5))
+                        }
+                    }
             }
         }
         .chartXScale(domain: fMin...fMax, type: .log)
