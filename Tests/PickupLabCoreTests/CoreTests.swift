@@ -149,6 +149,47 @@ final class FakeDevice: DeviceSource, @unchecked Sendable {
         #expect(log.count == 4 && log[0].offline == true)
     }
 
+    /// Tone DNA filled in on the device after the first sync: the updated file is pulled as a
+    /// new version of the same pickup, and the library switches to the Tonefinder's ratings,
+    /// keeping the user's own details.
+    @Test func toneDnaAddedLaterReplacesEstimate() async throws {
+        let root = tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = Store(paths: DataPaths(root: root))
+        let original = try fixture("PAF_BRIDGE.txt")
+        let dev = FakeDevice(["PAF_BRIDGE.txt": original])
+        _ = await store.sync(from: dev)
+
+        func library() async throws -> Library {
+            Library(captures: try await store.loadCaptures().captures, pickups: try await store.loadPickups().pickups,
+                    options: try await store.loadOptions(), syncLog: [])
+        }
+        let before = try await library()
+        #expect(before.allViews.count == 1 && before.allViews[0].dnaSource == .estimated)
+
+        // User details on the pickup must survive the update.
+        var picks = try await store.loadPickups()
+        picks.pickups[0].notes = "keep me"
+        try await store.savePickups(picks)
+
+        var text = String(decoding: original, as: UTF8.self)
+        for (k, v) in [("Brightness", 41), ("Clarity", 52), ("Compression", 63), ("Attack", 34), ("Body", 75)] {
+            text = text.replacingOccurrences(of: "\n\(k),\r\n", with: "\n\(k),\(v)\r\n")
+        }
+        dev.files["PAF_BRIDGE.txt"] = Data(text.utf8)
+        let r = await store.sync(from: dev)
+        #expect(r.newCaptures.count == 1)
+
+        let after = try await library()
+        #expect(after.allViews.count == 1)
+        let v = after.allViews[0]
+        #expect(v.captures.count == 2)
+        #expect(v.primary.version == 2)
+        #expect(v.dnaSource == .device)
+        #expect(v.dna.brightness == 41 && v.dna.body == 75)
+        #expect(v.pickup.notes == "keep me")
+    }
+
     @Test func reimportKeepsGroupingAndMerge() async throws {
         let root = tempRoot()
         defer { try? FileManager.default.removeItem(at: root) }

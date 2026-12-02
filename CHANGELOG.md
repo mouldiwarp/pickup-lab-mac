@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.1.2
 
 - **Tone DNA source is always shown:** Tone DNA is the Tonefinder's rating scale, so estimated ratings now say "Estimated by Pickup Lab … not a Tonefinder rating" on the pickup page, on Compare and in PDF reports, and device ratings say "Rated by the Tonefinder". The report glossary says the same.
+- **Test:** a capture updated on the Tonefinder (for example with Tone DNA filled in later) syncs as a new version of the same pickup, and the library uses the Tonefinder's ratings in place of the estimate.
 
 ## 0.1.1
 
