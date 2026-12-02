@@ -57,8 +57,10 @@ struct RootView: View {
             List(selection: $model.section) {
                 SwiftUI.Section("Pickups") {
                     ForEach([Section.library, .compare, .reports]) { s in
-                        Label(s.title, systemImage: s.icon).tag(s)
+                        // .tag must be the outermost modifier or List selection ignores the row.
+                        Label(s.title, systemImage: s.icon)
                             .badge(s == .compare ? model.compareIds.count : s == .reports ? model.reportIds.count : 0)
+                            .tag(s)
                     }
                 }
                 SwiftUI.Section("Explore") {
