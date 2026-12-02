@@ -46,7 +46,7 @@ The analyser left its Tone DNA ratings blank for that capture, so Pickup Lab est
 
 ## A field can't be edited
 
-Measured values, and construction fields the analyser filled in, are locked (shown with a lock) on the pickup page and in Bulk Edit. Only fields the analyser left empty, and your own details, can be edited. To change a device value, change it on the analyser and measure again.
+Only measured values are locked (shown with a lock): resistance, inductance, capacitance, resonances, Q, peak levels and magnet strength. To change those, measure again. Every construction field and your own details can be edited, including ones the analyser filled in.
 
 ## Something went wrong after a change
 

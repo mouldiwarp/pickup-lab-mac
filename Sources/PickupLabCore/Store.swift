@@ -160,36 +160,23 @@ public actor Store {
     }
 
     public func updatePickup(_ p: Pickup) throws {
-        _ = try updatePickups([p])
+        try updatePickups([p])
     }
 
-    /// Save edited pickup records. Anything the analyser measured or supplied is protected:
-    /// captures are never touched, the capture list can't change here, and construction fields that
-    /// have a device value keep their stored value. Returns how many protected changes were refused.
-    @discardableResult
-    public func updatePickups(_ edits: [Pickup]) throws -> Int {
-        guard !edits.isEmpty else { return 0 }
+    /// Save edited pickup records. Measurements live on the captures, which are never touched here,
+    /// and the capture list can't change. Construction fields are all editable: the analyser only
+    /// records what was typed into it, so a value set here overrides it (the device value is kept).
+    public func updatePickups(_ edits: [Pickup]) throws {
+        guard !edits.isEmpty else { return }
         var db = try loadPickups()
-        let caps = try loadCaptures().captures
-        let options = try loadOptions()
-        let byId = Dictionary(caps.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        var refused = 0, changed = false
+        var changed = false
         let now = ISO.now()
         for e in edits {
             guard let i = db.pickups.firstIndex(where: { $0.id == e.id }) else { continue }
             let old = db.pickups[i]
-            var device: [String: String] = [:]
-            for c in old.captureIds.compactMap({ byId[$0] }) {
-                for (k, v) in c.deviceConstruction where !v.isEmpty { device[k] = v }
-            }
-            let locked = Options.deviceSuppliedFieldIds(options, device: device)
             var n = e
             n.captureIds = old.captureIds
             n.createdAt = old.createdAt
-            for k in locked where n.construction[k] != old.construction[k] {
-                n.construction[k] = old.construction[k]
-                refused += 1
-            }
             n.updatedAt = old.updatedAt
             guard n != old else { continue }
             if !changed { try snapshot(reason: edits.count == 1 ? "before editing \(e.id)" : "before bulk edit of \(edits.count) pickups") }
@@ -198,7 +185,6 @@ public actor Store {
             db.pickups[i] = n
         }
         if changed { try savePickups(db) }
-        return refused
     }
 
     /// Move all captures of `sourceId` into `targetId` and delete the source pickup record (captures are kept).

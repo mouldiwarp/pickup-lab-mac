@@ -75,16 +75,18 @@ Click a library card to open a pickup. The page shows:
 - **Tone DNA** radar
 - **All measurements** with units: DC resistance (measured and at 20 °C), inductance, self capacitance, unloaded and loaded resonance, peak levels, Q values, peak loss under load, temperature and more
 - **Test integrity** chips from the analyser (green when OK, amber for warnings)
-- **Details:** name, status, maker, model, serial, guitar, tags and notes
-- **Construction:** type, position, magnet type and shape, polarity, wire gauge, insulation, turns, winding mode, coil material, cover, baseplate, potting and more. Choices come from the dropdown lists in **Settings → Dropdowns**.
+- **Details:** name, status, maker, model, serial, guitar and notes
+- **Construction:** type, position, magnet type and shape, wire gauge, insulation, turns, winding mode, coil material, cover, baseplate, potting and more. Choices come from the dropdown lists in **Settings → Dropdowns**.
 - **Capture history:** every capture linked to this pickup, including re-measurements
 - A menu to hide, archive or add the pickup to Compare or a report
 
-On humbuckers the polarity field is labelled **Polarity (slug coil)**, since polarity is measured on the slug coil.
+Polarity, guitar model and tags aren't shown. Pickup Lab still stores them, including what the analyser recorded, so nothing is lost and they still travel in backups.
 
 ### What you can and can't edit
 
-Values measured or supplied by the analyser are shown with a 🔒 lock and **cannot be edited** anywhere in the app. This includes every measurement and any construction field the analyser filled in (for example magnet, polarity or wire gauge). Construction fields the analyser left empty can be filled in from the dropdowns.
+Measured values are shown with a 🔒 lock and **cannot be edited** anywhere in the app: DC resistance, inductance, capacitance, resonances, Q, peak levels and magnet strength.
+
+Every construction field can be edited, including turns, wire tension, fill factor and coil height. Where the analyser recorded a value, it's shown as the placeholder (and in the tooltip). Typing or picking a value overrides it; clearing the field goes back to the analyser's value. The analyser's original value is never changed: it stays in the capture and the raw file.
 
 ## Bulk Edit
 
@@ -93,12 +95,12 @@ Values measured or supplied by the analyser are shown with a 🔒 lock and **can
 A table of every pickup's editable details, for tidying up many pickups at once.
 
 - **Edit in place:** click a cell to change it.
-- **Set on N selected:** select rows (⇧-click or ⌘-click), choose a field and a value, then press **Apply**. Locked cells are skipped, and the app tells you how many were skipped.
+- **Set on N selected:** select rows (⇧-click or ⌘-click), choose a field and a value, then press **Apply**. Choosing an empty value clears your override, so the analyser's value is used again.
 - **Unsaved rows** have a gold dot. Nothing is written until you press **Save changes** (⌘S). **Discard** throws away unsaved edits.
 - **Sort** by any column, as in a spreadsheet: click a column title to sort by it, and click it again to reverse. Numbers sort by value, text in natural order ("Coil 2" before "Coil 10"), and blank cells always go to the bottom. Rows re-sort when you save, not while you type.
 - **Filter** the table with the search box. The **Include hidden & archived** switch adds those pickups.
 
-Device-supplied values are locked here too. The storage layer also refuses any change to them, so they can't be overwritten by mistake. A backup of the database is taken before every save.
+Measured values are locked here too, and the storage layer never changes them. A backup of the database is taken before every save.
 
 ## Compare
 
@@ -173,7 +175,7 @@ Use it to keep a copy off this Mac, or to move your library to another Mac.
 ![Import backup review](images/import-backup.png)
 
 - **New pickups and captures** in the backup are added, with their raw files.
-- **Conflicts:** pickups edited differently in the two places are listed side by side, field by field. Choose **Keep mine** or **Use backup** for each, or use **Set all**. The default is **Newest wins**. Measured values come from the raw files, so they can't conflict; only your own details (maker, notes, tags, construction and so on) can.
+- **Conflicts:** pickups edited differently in the two places are listed side by side, field by field. Choose **Keep mine** or **Use backup** for each, or use **Set all**. The default is **Newest wins**. Measured values come from the raw files, so they can't conflict; only your own details (maker, notes, construction and so on) can.
 - **Deleted here:** captures you deleted from this library stay deleted unless you tick **Restore**.
 - **Only in your library:** always kept. Importing never removes anything.
 - New dropdown values and report records are added; your logo and background are only copied if you don't have one.

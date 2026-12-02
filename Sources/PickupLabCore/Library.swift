@@ -13,6 +13,8 @@ public struct PickupView: Sendable, Identifiable, Hashable {
 
     public var id: String { pickup.id }
     public var name: String { pickup.name }
+    /// Construction fields shown in the app (hidden ones stay in the database).
+    public var visibleFields: [ResolvedField] { fields.filter { !$0.hidden } }
     public func field(_ id: String) -> String { fields.first { $0.id == id }?.value ?? "" }
     public var hasInGuitar: Bool { inGuitar != nil }
     public var hasBench: Bool { bench != nil }

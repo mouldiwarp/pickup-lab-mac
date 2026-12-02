@@ -75,14 +75,9 @@ public enum Options {
         FreeField(id: "heightCoil", label: "Coil height", deviceKey: "heightCoil"),
     ]
 
-    /// Construction fields the analyser supplied a value for. These are read-only in the app.
-    public static func deviceSuppliedFieldIds(_ options: OptionsConfig, device: [String: String]) -> Set<String> {
-        func has(_ key: String?) -> Bool { key.map { !(device[$0] ?? "").trimmingCharacters(in: .whitespaces).isEmpty } ?? false }
-        var out = Set<String>()
-        for l in options.lists where has(l.deviceKey) { out.insert(l.id) }
-        for f in freeFields where has(f.deviceKey) { out.insert(f.id) }
-        return out
-    }
+    /// Fields kept in the database (they mirror what the Tonefinder records) but not shown in the app.
+    /// Polarity says little on a humbucker, and guitar model duplicates "Installed in".
+    public static let hiddenFieldIds: Set<String> = ["polarity", "guitarModel"]
 
     static func norm(_ s: String) -> String {
         s.trimmingCharacters(in: .whitespaces).uppercased().replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
@@ -147,8 +142,8 @@ public enum Options {
 
 public struct ResolvedField: Sendable, Hashable, Identifiable {
     public enum Source: String, Sendable { case user, device, inferred, none }
-    /// The analyser supplied this value, so it can't be edited in the app.
-    public var locked: Bool { !(deviceRaw ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
+    /// Kept in the database but not shown (see `Options.hiddenFieldIds`).
+    public var hidden: Bool { Options.hiddenFieldIds.contains(id) }
     public var id: String
     public var label: String
     public var value: String // effective value ("" when unknown)

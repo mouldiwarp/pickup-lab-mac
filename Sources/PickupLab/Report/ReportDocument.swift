@@ -103,7 +103,7 @@ struct ReportDocument {
             HStack(alignment: .top, spacing: 18) {
                 VStack(alignment: .leading, spacing: 6) {
                     SectionTitle("Construction")
-                    SpecTable(rows: v.fields.filter { !$0.value.isEmpty }.map { ($0.label, $0.value) }
+                    SpecTable(rows: v.visibleFields.filter { !$0.value.isEmpty }.map { ($0.label, $0.value) }
                         + (v.pickup.serial.isEmpty ? [] : [("Serial", v.pickup.serial)]))
                 }
                 VStack(alignment: .leading, spacing: 6) {

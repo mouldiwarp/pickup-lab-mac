@@ -327,7 +327,7 @@ struct OptionsEditor: View {
     var body: some View {
         let opts = draft ?? model.library.options
         HSplitView {
-            List(opts.lists, selection: $listId) { l in
+            List(opts.lists.filter { !Options.hiddenFieldIds.contains($0.id) }, selection: $listId) { l in
                 HStack {
                     Text(l.label)
                     Spacer()

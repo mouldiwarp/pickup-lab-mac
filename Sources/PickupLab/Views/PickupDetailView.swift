@@ -139,15 +139,13 @@ struct ConstructionEditor: View {
     @Environment(AppModel.self) private var model
     var view: PickupView
     @State private var p: Pickup
-    @State private var tagsText: String
 
     init(view: PickupView) {
         self.view = view
         _p = State(initialValue: view.pickup)
-        _tagsText = State(initialValue: view.pickup.tags.joined(separator: ", "))
     }
 
-    var dirty: Bool { p != view.pickup || tagsText != view.pickup.tags.joined(separator: ", ") }
+    var dirty: Bool { p != view.pickup }
 
     var body: some View {
         GroupBox {
@@ -161,12 +159,12 @@ struct ConstructionEditor: View {
                     GridRow {
                         labelled("Serial / build no.") { TextField("Serial", text: $p.serial) }
                         labelled("Installed in") { TextField("Guitar", text: $p.guitar) }
-                        labelled("Tags (comma separated)") { TextField("Tags", text: $tagsText) }
+                        Color.clear.frame(height: 1)
                     }
                 }
                 Divider()
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), alignment: .leading)], alignment: .leading, spacing: 10) {
-                    ForEach(view.fields) { f in fieldEditor(f) }
+                    ForEach(view.visibleFields) { f in fieldEditor(f) }
                 }
                 labelled("Notes") {
                     TextEditor(text: $p.notes).font(.body).frame(minHeight: 60)
@@ -174,11 +172,9 @@ struct ConstructionEditor: View {
                 }
                 HStack {
                     Spacer()
-                    Button("Revert") { p = view.pickup; tagsText = view.pickup.tags.joined(separator: ", ") }.disabled(!dirty)
+                    Button("Revert") { p = view.pickup }.disabled(!dirty)
                     Button("Save changes") {
-                        var out = p
-                        out.tags = tagsText.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-                        Task { await model.save(out) }
+                        Task { await model.save(p) }
                     }
                     .keyboardShortcut("s", modifiers: .command)
                     .buttonStyle(.borderedProminent)
@@ -188,7 +184,7 @@ struct ConstructionEditor: View {
         } label: {
             Text("Construction and details").font(.headline)
         }
-        .onChange(of: view.pickup) { _, new in p = new; tagsText = new.tags.joined(separator: ", ") }
+        .onChange(of: view.pickup) { _, new in p = new }
     }
 
     @ViewBuilder func fieldEditor(_ f: ResolvedField) -> some View {
@@ -199,22 +195,16 @@ struct ConstructionEditor: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {
                 Text(f.label).font(.caption).foregroundStyle(.secondary)
-                if f.locked {
-                    Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.secondary)
-                        .help("Supplied by the analyser, so it can't be changed here.")
+                if !(f.deviceRaw ?? "").isEmpty {
+                    Image(systemName: "waveform.badge.magnifyingglass").font(.caption2).foregroundStyle(.secondary)
+                        .help(f.source == .user ? "Your value. The analyser recorded \"\(f.deviceRaw ?? "")\"; clear this to go back to it." : "From the analyser. Pick or type a value to override it.")
                 }
                 if f.unmapped {
                     Image(systemName: "exclamationmark.triangle.fill").font(.caption2).foregroundStyle(.orange)
                         .help("Device value \"\(f.deviceRaw ?? "")\" is not in the \(f.label) list. Add it as an alias in Settings > Dropdowns.")
                 }
             }
-            if f.locked {
-                Text(f.value.isEmpty ? (f.deviceRaw ?? "") : displayLabel(f))
-                    .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
-                    .padding(.horizontal, 6)
-                    .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 5))
-                    .foregroundStyle(.secondary)
-            } else if f.isList, let list = model.library.options.lists.first(where: { $0.id == f.id }) {
+            if f.isList, let list = model.library.options.lists.first(where: { $0.id == f.id }) {
                 Picker("", selection: binding) {
                     Text(placeholder(f)).tag("")
                     ForEach(list.items.filter { $0.archived != true || $0.value == binding.wrappedValue }) { Text($0.label).tag($0.value) }

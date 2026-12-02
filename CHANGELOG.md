@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Construction fields unlocked:** every construction field can now be edited, including turns, wire tension, fill factor and coil height that the analyser filled in. Your value overrides the analyser's; clear it to go back. The analyser's value is kept in the capture and raw file. Only measured values stay locked.
+- **Polarity, guitar model and tags hidden:** they're no longer shown on the pickup page, in Bulk Edit, in reports or in Settings → Dropdowns, but they're still stored (and still imported from the analyser), searched and included in backups.
+
 ## 0.1.4
 
 - **Library sorting:** sort the cards by date, name, construction, any measured value (resistance, inductance, capacitance, resonances, Q, peak level, magnet strength) or Tone DNA axis, ascending or descending. The value being sorted on is shown on each card. The choice is remembered.

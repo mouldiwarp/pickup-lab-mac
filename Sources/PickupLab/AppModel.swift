@@ -57,7 +57,6 @@ final class AppModel {
     var reportIds: [String] = []
     /// Unsaved Bulk Edit changes, kept while you move around the app.
     var bulkDrafts: [String: Pickup] = [:]
-    var bulkTagText: [String: String] = [:]
     /// Bulk Edit column sort; kept while the app is open so it survives switching pages.
     var bulkSort: [KeyPathComparator<BulkEditView.Row>] = [KeyPathComparator(\BulkEditView.Row[key: "name"])]
 
@@ -324,16 +323,14 @@ final class AppModel {
         await saveMany([p])
     }
 
-    /// Save several edited pickups at once. Device-supplied values are protected by the store.
+    /// Save several edited pickups at once. Measurements and capture lists are protected by the store.
     @discardableResult
     func saveMany(_ ps: [Pickup]) async -> Bool {
         guard !ps.isEmpty else { return true }
         do {
-            let refused = try await store.updatePickups(ps)
+            try await store.updatePickups(ps)
             await reload()
-            if refused > 0 {
-                toast = "Saved. \(refused) change\(refused == 1 ? "" : "s") to device values were ignored"
-            } else if ps.count > 1 {
+            if ps.count > 1 {
                 toast = "Saved changes to \(ps.count) pickups"
             }
             return true

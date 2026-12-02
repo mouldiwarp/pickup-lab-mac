@@ -480,37 +480,36 @@ final class FakeDeletingDevice: DeletingDeviceSource, @unchecked Sendable {
         #expect(try await store.loadPickups().pickups.first { $0.id == id }?.status == nil)
     }
 
-    @Test func bulkEditCannotOverwriteDeviceValues() async throws {
+    @Test func bulkEditCanOverrideConstructionButNotMeasurements() async throws {
         let root = tempRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let store = Store(paths: DataPaths(root: root))
         _ = await store.sync(from: FakeDevice(["G_PAF.txt": try fixture("G_PAF.txt"), "SEYMOUR_-_JB.txt": try fixture("SEYMOUR_-_JB.txt")]))
         let capsBefore = try Data(contentsOf: DataPaths(root: root).captures)
-        let picks = try await store.loadPickups().pickups
-        let caps = try await store.loadCaptures().captures
         var edits: [Pickup] = []
-        var lockedTotal = 0
-        for p in picks {
-            var device: [String: String] = [:]
-            for c in caps where p.captureIds.contains(c.id) { device.merge(c.deviceConstruction) { a, _ in a } }
-            let locked = Options.deviceSuppliedFieldIds(Options.defaults, device: device)
-            lockedTotal += locked.count
+        for p in try await store.loadPickups().pickups {
             var e = p
-            for k in locked { e.construction[k] = "OVERWRITTEN" }
-            e.construction["potting"] = "Wax"       // no device value: allowed
-            e.maker = "Test maker"                  // user detail: allowed
-            e.captureIds = []                       // never allowed here
+            e.construction["turns"] = "5000"         // device-supplied: now editable
+            e.construction["fillingFactor"] = "0.62"
+            e.construction["potting"] = "Wax"
+            e.maker = "Test maker"
+            e.captureIds = []                        // never allowed here
             edits.append(e)
         }
-        #expect(lockedTotal > 0)
-        let refused = try await store.updatePickups(edits)
-        #expect(refused == lockedTotal)
+        try await store.updatePickups(edits)
         for p in try await store.loadPickups().pickups {
-            #expect(!p.construction.values.contains("OVERWRITTEN"))
+            #expect(p.construction["turns"] == "5000" && p.construction["fillingFactor"] == "0.62")
             #expect(p.construction["potting"] == "Wax" && p.maker == "Test maker")
             #expect(!p.captureIds.isEmpty)
         }
+        // Measurements and the device's own construction values stay untouched on the captures.
         #expect(try Data(contentsOf: DataPaths(root: root).captures) == capsBefore)
+    }
+
+    @Test func hiddenFieldsStayInData() {
+        let f = Options.resolve(Options.defaults, device: ["pickup_class": "HUMBUCKER", "polarity": "NORTH"], overrides: ["guitarModel": "x"])
+        #expect(f.contains { $0.id == "polarity" && $0.hidden })
+        #expect(f.contains { $0.id == "guitarModel" && $0.hidden && $0.value == "x" })
     }
 
     @Test func humbuckerPolarityIsSlugCoil() {

@@ -79,7 +79,7 @@ The standard guitar circuit used by the Load Simulator's **Reset to defaults fro
 
 ## Dropdowns
 
-The lists behind the construction fields: pickup type, position, magnet type and shape, polarity, wire gauge, insulation, winding mode, coil material, cover, baseplate, potting, guitar model and so on.
+The lists behind the construction fields: pickup type, position, magnet type and shape, wire gauge, insulation, winding mode, coil material, cover, baseplate and potting. (Polarity and guitar model are still stored but no longer shown, so their lists are hidden.)
 
 - **Add** a value, edit its **label**, drag rows to reorder.
 - **Archive** a value to hide it from new choices. Values are never deleted, so older pickups keep their details.
