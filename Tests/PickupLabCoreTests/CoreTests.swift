@@ -345,6 +345,39 @@ final class FakeDeletingDevice: DeletingDeviceSource, @unchecked Sendable {
         #expect(try await store.loadPickups().pickups.first { $0.id == id }?.status == nil)
     }
 
+    @Test func bulkEditCannotOverwriteDeviceValues() async throws {
+        let root = tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = Store(paths: DataPaths(root: root))
+        _ = await store.sync(from: FakeDevice(["G_PAF.txt": try fixture("G_PAF.txt"), "SEYMOUR_-_JB.txt": try fixture("SEYMOUR_-_JB.txt")]))
+        let capsBefore = try Data(contentsOf: DataPaths(root: root).captures)
+        let picks = try await store.loadPickups().pickups
+        let caps = try await store.loadCaptures().captures
+        var edits: [Pickup] = []
+        var lockedTotal = 0
+        for p in picks {
+            var device: [String: String] = [:]
+            for c in caps where p.captureIds.contains(c.id) { device.merge(c.deviceConstruction) { a, _ in a } }
+            let locked = Options.deviceSuppliedFieldIds(Options.defaults, device: device)
+            lockedTotal += locked.count
+            var e = p
+            for k in locked { e.construction[k] = "OVERWRITTEN" }
+            e.construction["potting"] = "Wax"       // no device value: allowed
+            e.maker = "Test maker"                  // user detail: allowed
+            e.captureIds = []                       // never allowed here
+            edits.append(e)
+        }
+        #expect(lockedTotal > 0)
+        let refused = try await store.updatePickups(edits)
+        #expect(refused == lockedTotal)
+        for p in try await store.loadPickups().pickups {
+            #expect(!p.construction.values.contains("OVERWRITTEN"))
+            #expect(p.construction["potting"] == "Wax" && p.maker == "Test maker")
+            #expect(!p.captureIds.isEmpty)
+        }
+        #expect(try Data(contentsOf: DataPaths(root: root).captures) == capsBefore)
+    }
+
     @Test func humbuckerPolarityIsSlugCoil() {
         let hb = Options.resolve(Options.defaults, device: ["pickup_class": "HUMBUCKER", "polarity": "NORTH"], overrides: [:])
         #expect(hb.first { $0.id == "polarity" }?.label == "Polarity (slug coil)")

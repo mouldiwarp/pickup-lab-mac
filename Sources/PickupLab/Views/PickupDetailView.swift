@@ -198,12 +198,22 @@ struct ConstructionEditor: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {
                 Text(f.label).font(.caption).foregroundStyle(.secondary)
+                if f.locked {
+                    Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.secondary)
+                        .help("Supplied by the analyser, so it can't be changed here.")
+                }
                 if f.unmapped {
                     Image(systemName: "exclamationmark.triangle.fill").font(.caption2).foregroundStyle(.orange)
                         .help("Device value \"\(f.deviceRaw ?? "")\" is not in the \(f.label) list. Add it as an alias in Settings > Dropdowns.")
                 }
             }
-            if f.isList, let list = model.library.options.lists.first(where: { $0.id == f.id }) {
+            if f.locked {
+                Text(f.value.isEmpty ? (f.deviceRaw ?? "") : displayLabel(f))
+                    .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
+                    .padding(.horizontal, 6)
+                    .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 5))
+                    .foregroundStyle(.secondary)
+            } else if f.isList, let list = model.library.options.lists.first(where: { $0.id == f.id }) {
                 Picker("", selection: binding) {
                     Text(placeholder(f)).tag("")
                     ForEach(list.items.filter { $0.archived != true || $0.value == binding.wrappedValue }) { Text($0.label).tag($0.value) }
@@ -213,6 +223,10 @@ struct ConstructionEditor: View {
                 TextField(placeholder(f), text: binding)
             }
         }
+    }
+
+    func displayLabel(_ f: ResolvedField) -> String {
+        model.library.options.lists.first { $0.id == f.id }?.items.first { $0.value == f.value }?.label ?? f.value
     }
 
     func placeholder(_ f: ResolvedField) -> String {

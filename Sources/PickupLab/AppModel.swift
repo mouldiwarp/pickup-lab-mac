@@ -5,11 +5,12 @@ import SwiftUI
 import UserNotifications
 
 enum Section: String, CaseIterable, Identifiable, Hashable {
-    case library, compare, toneMap, similar, soundTarget, loadSim, pairing, reports, syncLog, hidden, deviceFiles
+    case library, bulkEdit, compare, toneMap, similar, soundTarget, loadSim, pairing, reports, syncLog, hidden, deviceFiles
     var id: String { rawValue }
     var title: String {
         switch self {
         case .library: "Library"
+        case .bulkEdit: "Bulk Edit"
         case .compare: "Compare"
         case .toneMap: "Tone Map"
         case .similar: "Find Similar"
@@ -25,6 +26,7 @@ enum Section: String, CaseIterable, Identifiable, Hashable {
     var icon: String {
         switch self {
         case .library: "square.grid.2x2"
+        case .bulkEdit: "tablecells"
         case .compare: "chart.xyaxis.line"
         case .toneMap: "circle.grid.cross"
         case .similar: "point.3.connected.trianglepath.dotted"
@@ -51,6 +53,9 @@ final class AppModel {
     /// Pickups chosen for Compare (max 6) and Reports (max 3).
     var compareIds: [String] = []
     var reportIds: [String] = []
+    /// Unsaved Bulk Edit changes, kept while you move around the app.
+    var bulkDrafts: [String: Pickup] = [:]
+    var bulkTagText: [String: String] = [:]
 
     var syncing = false
     var lastSyncMessage: String?
@@ -202,7 +207,23 @@ final class AppModel {
     // MARK: edits
 
     func save(_ p: Pickup) async {
-        do { try await store.updatePickup(p); await reload() } catch { toast = error.localizedDescription }
+        await saveMany([p])
+    }
+
+    /// Save several edited pickups at once. Device-supplied values are protected by the store.
+    @discardableResult
+    func saveMany(_ ps: [Pickup]) async -> Bool {
+        guard !ps.isEmpty else { return true }
+        do {
+            let refused = try await store.updatePickups(ps)
+            await reload()
+            if refused > 0 {
+                toast = "Saved. \(refused) change\(refused == 1 ? "" : "s") to device values were ignored"
+            } else if ps.count > 1 {
+                toast = "Saved changes to \(ps.count) pickups"
+            }
+            return true
+        } catch { toast = error.localizedDescription; return false }
     }
 
     func merge(into target: String, from source: String) async {

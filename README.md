@@ -13,6 +13,7 @@ branded PDF report you can ship with a build.
 - **Device Files.** See what's on the analyser, whether each file has a verified local backup, and delete files from the device once they're safely copied.
 - **Hide and archive.** Take pickups out of the library without losing anything; bring them back from the Hidden & Archived page.
 - **Delete from library.** From the Hidden & Archived page, permanently remove pickups and their captures. A backup is taken first, raw files are kept unless you choose to move them to the Trash, and a later sync or rebuild won't bring them back. Importing the raw file by hand restores a capture.
+- **Bulk Edit.** A table of every pickup's editable details (name, status, maker, model, serial, guitar, tags and construction fields), with "set on selected" for changing many at once. Measured values and anything the analyser supplied are shown with a lock and can't be changed, here or on the pickup page; the store enforces this too.
 - **Library.** A card per pickup with a mini frequency response, Tone DNA radar and key figures.
   - Filter by bench or in-guitar, pickup type, position, magnet and wire gauge.
   - Query bar for metric ranges, e.g. `humbucker L>5 R<9k fres:2k-3k bright>=50 alnico`.

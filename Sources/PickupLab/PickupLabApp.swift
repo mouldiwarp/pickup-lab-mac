@@ -56,7 +56,7 @@ struct RootView: View {
         NavigationSplitView {
             List(selection: $model.section) {
                 SwiftUI.Section("Pickups") {
-                    ForEach([Section.library, .compare, .reports, .hidden]) { s in
+                    ForEach([Section.library, .bulkEdit, .compare, .reports, .hidden]) { s in
                         // .tag must be the outermost modifier or List selection ignores the row.
                         Label(s.title, systemImage: s.icon)
                             .badge(s == .compare ? model.compareIds.count : s == .reports ? model.reportIds.count
@@ -96,6 +96,7 @@ struct RootView: View {
                     case .reports: ReportsView()
                     case .syncLog: SyncLogView()
                     case .hidden: HiddenArchivedView()
+                    case .bulkEdit: BulkEditView()
                     case .deviceFiles: DeviceFilesView()
                     }
                 }
