@@ -198,6 +198,19 @@ final class AppModel {
         } catch { toast = error.localizedDescription }
     }
 
+    func deleteFromLibrary(_ ids: [String], trashRaw: Bool) async {
+        guard !ids.isEmpty else { return }
+        do {
+            let r = try await store.deleteFromLibrary(ids, trashRaw: trashRaw)
+            compareIds.removeAll { ids.contains($0) }
+            reportIds.removeAll { ids.contains($0) }
+            if let s = selectedPickup, ids.contains(s) { selectedPickup = nil }
+            await reload()
+            toast = "Deleted \(r.pickups) pickup\(r.pickups == 1 ? "" : "s") from the library"
+                + (trashRaw ? " (\(r.rawTrashed) raw file\(r.rawTrashed == 1 ? "" : "s") moved to Trash)" : "")
+        } catch { toast = error.localizedDescription }
+    }
+
     // MARK: device files
 
     var deviceFiles: [DeviceFile] = []

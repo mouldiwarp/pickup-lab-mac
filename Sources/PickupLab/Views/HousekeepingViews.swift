@@ -9,6 +9,7 @@ struct HiddenArchivedView: View {
     @Environment(AppModel.self) private var model
     @State private var filter: Filter = .all
     @State private var selection = Set<String>()
+    @State private var deleting: [PickupView] = []
 
     enum Filter: String, CaseIterable, Identifiable {
         case all, hidden, archived
@@ -37,6 +38,11 @@ struct HiddenArchivedView: View {
                 Button("Unhide") { act(.active, ids) }.disabled(ids.isEmpty)
                 Button("Hide") { act(.hidden, ids) }.disabled(ids.isEmpty)
                 Button("Archive") { act(.archived, ids) }.disabled(ids.isEmpty)
+                Button(role: .destructive) {
+                    deleting = rows.filter { ids.contains($0.id) }
+                } label: { Label("Delete from library…", systemImage: "trash") }
+                    .disabled(ids.isEmpty)
+                    .help("Permanently remove the selected pickups and their captures from Pickup Lab")
             }
             .padding(12)
             Divider()
@@ -63,6 +69,8 @@ struct HiddenArchivedView: View {
                                 Button("Unhide (back to library)") { act(.active, [v.id]) }
                                 Button("Hide") { act(.hidden, [v.id]) }.disabled(v.pickup.effectiveStatus == .hidden)
                                 Button("Archive") { act(.archived, [v.id]) }.disabled(v.pickup.effectiveStatus == .archived)
+                                Divider()
+                                Button("Delete from library…", role: .destructive) { deleting = [v] }
                             }
                             .fixedSize()
                         }
@@ -74,21 +82,67 @@ struct HiddenArchivedView: View {
                     Button("Unhide") { act(.active, Array(ids)) }
                     Button("Hide") { act(.hidden, Array(ids)) }
                     Button("Archive") { act(.archived, Array(ids)) }
+                    Divider()
+                    Button("Delete from library…", role: .destructive) { deleting = rows.filter { ids.contains($0.id) } }
                 } primaryAction: { ids in
                     if let id = ids.first { model.section = .library; model.selectedPickup = id }
                 }
             }
             Divider()
-            Text("Hidden and archived pickups are left out of the library, compare, explore tools and reports. Their captures and raw backups are kept, and a later sync will not bring them back.")
+            Text("Hidden and archived pickups are left out of the library, compare, explore tools and reports. Their captures and raw backups are kept, and a later sync will not bring them back. To remove a pickup for good, hide it first, then use Delete from library.")
                 .font(.caption).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(10)
         }
         .navigationTitle("Hidden & Archived")
+        .sheet(isPresented: Binding(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } })) {
+            LibraryDeleteSheet(pickups: deleting) { trashRaw in
+                let ids = deleting.map(\.id)
+                deleting = []
+                Task { await model.deleteFromLibrary(ids, trashRaw: trashRaw); selection.subtract(ids) }
+            } cancel: { deleting = [] }
+        }
     }
 
     func act(_ s: PickupStatus, _ ids: [String]) {
         Task { await model.setStatus(s, ids); selection.subtract(ids) }
+    }
+}
+
+struct LibraryDeleteSheet: View {
+    var pickups: [PickupView]
+    var confirm: (Bool) -> Void
+    var cancel: () -> Void
+    @State private var trashRaw = false
+
+    var body: some View {
+        let captures = pickups.reduce(0) { $0 + $1.captures.count }
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Delete \(pickups.count) pickup\(pickups.count == 1 ? "" : "s") from the library?", systemImage: "trash")
+                .font(.headline)
+            Text("Removes \(pickups.count == 1 ? "this pickup" : "these pickups"), \(captures) capture\(captures == 1 ? "" : "s"), notes and construction details from Pickup Lab. A backup is taken first, so you can undo this from Settings > Maintenance > Restore. Files on the Tonefinder are not touched, and a later sync won't bring these back.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(pickups) { v in
+                        Text("\(v.name)  ·  " + v.captures.map(\.fileName).joined(separator: ", ")).font(.callout.monospaced())
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: 160)
+            Toggle("Also move the raw backup files to the Trash", isOn: $trashRaw)
+            Text(trashRaw ? "The raw .txt files go to the macOS Trash and can be put back until you empty it."
+                          : "Raw backup files stay in the data folder (recommended), so Import can bring a capture back later.")
+                .font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel, action: cancel).keyboardShortcut(.cancelAction)
+                Button("Delete from library", role: .destructive) { confirm(trashRaw) }
+            }
+        }
+        .padding(20)
+        .frame(width: 480)
     }
 }
 

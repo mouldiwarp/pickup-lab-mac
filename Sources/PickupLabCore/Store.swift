@@ -82,6 +82,37 @@ public actor Store {
         try savePickups(db)
     }
 
+    /// Permanently removes pickups and their captures from the library. A backup snapshot is taken first,
+    /// so Settings > Maintenance > Restore can undo it. Raw files are kept unless `trashRaw` is set, in which
+    /// case they are moved to the macOS Trash (still recoverable). Deleted captures are remembered so a later
+    /// sync or rebuild doesn't bring them back. Nothing on the device is touched.
+    @discardableResult
+    public func deleteFromLibrary(_ ids: [String], trashRaw: Bool = false) throws -> (pickups: Int, captures: Int, rawTrashed: Int) {
+        var picks = try loadPickups()
+        var caps = try loadCaptures()
+        let set = Set(ids)
+        let gone = picks.pickups.filter { set.contains($0.id) }
+        guard !gone.isEmpty else { return (0, 0, 0) }
+        try snapshot(reason: "before deleting \(gone.count) pickup(s) from the library")
+        let capIds = Set(gone.flatMap(\.captureIds)).union(caps.captures.filter { set.contains($0.pickupId) }.map(\.id))
+        var trashed = 0
+        if trashRaw {
+            for c in caps.captures where capIds.contains(c.id) {
+                let u = paths.rawFile(c.rawPath)
+                // Another capture can share a raw file only if it has the same hash, i.e. the same id, so this is safe.
+                if FileManager.default.fileExists(atPath: u.path), (try? FileManager.default.trashItem(at: u, resultingItemURL: nil)) != nil {
+                    trashed += 1
+                }
+            }
+        }
+        caps.captures.removeAll { capIds.contains($0.id) }
+        caps.deletedIds = Array(Set(caps.deletedIds ?? []).union(capIds)).sorted()
+        picks.pickups.removeAll { set.contains($0.id) }
+        try saveCaptures(caps)
+        try savePickups(picks)
+        return (gone.count, capIds.count, trashed)
+    }
+
     /// True when the device file `name` of `size` bytes has a byte-identical copy in the raw folder.
     public func hasVerifiedBackup(_ name: String, size: Int) -> Bool {
         guard let db = try? loadCaptures(), let entry = db.index[name], entry.size == size,
@@ -302,6 +333,8 @@ public actor Store {
         for u in urls {
             do {
                 let bytes = try Data(contentsOf: u)
+                // Importing a file by hand brings back a capture that was deleted from the library.
+                caps.deletedIds?.removeAll { $0 == Sync.captureId(bytes) }
                 if try Sync.importBytes(bytes, fileName: u.lastPathComponent, deviceSize: bytes.count, caps: &caps, picks: &picks,
                                         paths: paths, rule: rule) != nil { added += 1 } else { skipped += 1 }
             } catch {
@@ -327,7 +360,7 @@ public actor Store {
         // Oldest raw folders first so versions are numbered in order.
         files.sort { $0.path < $1.path }
 
-        var fresh = CapturesDb(captures: [], index: old.index)
+        var fresh = CapturesDb(captures: [], index: old.index, deletedIds: old.deletedIds)
         for i in picks.pickups.indices { picks.pickups[i].captureIds = [] }
         var errors = 0
         let rawBase = paths.raw.standardizedFileURL.path
@@ -407,6 +440,7 @@ public enum Sync {
         let hash = sha256(bytes)
         let id = String(hash.prefix(16))
         if caps.captures.contains(where: { $0.id == id }) { return nil }
+        if caps.deletedIds?.contains(id) == true { return nil }
 
         let stem = fileName.replacingOccurrences(of: #"\.txt$"#, with: "", options: [.regularExpression, .caseInsensitive])
         let parsed = try TonefinderParser.parse(String(decoding: bytes, as: UTF8.self), fallbackName: stem)

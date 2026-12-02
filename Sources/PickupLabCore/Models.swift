@@ -291,9 +291,12 @@ public struct CapturesDb: Codable, Sendable {
     public var captures: [Capture]
     /// fileName -> size + capture id of the last version seen on the device.
     public var index: [String: IndexEntry]
-    public init(captures: [Capture] = [], index: [String: IndexEntry] = [:]) {
+    /// Captures deleted from the library. Syncs and "rebuild from raw" skip them so they don't come back.
+    public var deletedIds: [String]? = nil
+    public init(captures: [Capture] = [], index: [String: IndexEntry] = [:], deletedIds: [String]? = nil) {
         self.captures = captures
         self.index = index
+        self.deletedIds = deletedIds
     }
 }
 

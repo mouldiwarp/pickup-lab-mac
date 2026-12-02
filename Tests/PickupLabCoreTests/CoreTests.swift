@@ -421,3 +421,28 @@ final class FakeDeletingDevice: DeletingDeviceSource, @unchecked Sendable {
         #expect(try await store.loadSyncLog().count == 3)
     }
 }
+
+@Suite struct LibraryDeleteTests {
+    @Test func deletedPickupsStayGoneAfterSyncAndRebuild() async throws {
+        let root = tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = Store(paths: DataPaths(root: root))
+        let dev = FakeDevice(["G_PAF.txt": try fixture("G_PAF.txt"), "PAF_BRIDGE.txt": try fixture("PAF_BRIDGE.txt")])
+        _ = await store.sync(from: dev)
+        let before = try await store.loadPickups().pickups
+        let target = try #require(before.first { $0.name.contains("G_PAF") || $0.name == "G_PAF" } ?? before.first)
+        let r = try await store.deleteFromLibrary([target.id])
+        #expect(r.pickups == 1 && r.captures >= 1 && r.rawTrashed == 0)
+        #expect(try await store.loadPickups().pickups.count == before.count - 1)
+        // Raw file kept; sync and rebuild don't resurrect it.
+        _ = await store.sync(from: dev)
+        _ = try await store.reimportFromRaw(rule: InGuitarRule())
+        #expect(try await store.loadPickups().pickups.count == before.count - 1)
+        #expect(!(try await store.loadCaptures().captures.contains { $0.pickupId == target.id }))
+        // Manual import brings it back.
+        let raw = try FileManager.default.contentsOfDirectory(at: DataPaths(root: root).raw, includingPropertiesForKeys: nil)
+            .flatMap { try FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil) }
+        _ = try await store.importFiles(raw, rule: InGuitarRule())
+        #expect(try await store.loadPickups().pickups.count == before.count)
+    }
+}

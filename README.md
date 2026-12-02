@@ -12,6 +12,7 @@ branded PDF report you can ship with a build.
 - **Sync.** While the app is open it checks the analyser on a timer (default every 10 minutes) and when it launches. Only files that are new or changed are downloaded. Same-name re-measurements are kept as new versions, never overwritten.
 - **Device Files.** See what's on the analyser, whether each file has a verified local backup, and delete files from the device once they're safely copied.
 - **Hide and archive.** Take pickups out of the library without losing anything; bring them back from the Hidden & Archived page.
+- **Delete from library.** From the Hidden & Archived page, permanently remove pickups and their captures. A backup is taken first, raw files are kept unless you choose to move them to the Trash, and a later sync or rebuild won't bring them back. Importing the raw file by hand restores a capture.
 - **Library.** A card per pickup with a mini frequency response, Tone DNA radar and key figures.
   - Filter by bench or in-guitar, pickup type, position, magnet and wire gauge.
   - Query bar for metric ranges, e.g. `humbucker L>5 R<9k fres:2k-3k bright>=50 alnico`.
