@@ -126,10 +126,12 @@ struct DeviceSettings: View {
                 LabeledContent("Pause between downloads") { NumberField(int: $c.delayBetweenDownloadsMs, range: 0...5000, step: 100, unit: "ms") }
             }
             SwiftUI.Section("Sync") {
-                Picker("Auto-sync", selection: $c.autoSyncMinutes) {
+                Picker("Check for new files", selection: $c.autoSyncMinutes) {
                     Text("Off").tag(0)
                     ForEach([1, 2, 5, 10, 15, 30, 60], id: \.self) { Text("Every \($0) min").tag($0) }
                 }
+                Text("While Pickup Lab is open it checks the analyser's file list and downloads only files it hasn't got. Checks that find nothing new aren't written to the Sync Log.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Toggle("Sync when the app opens", isOn: $c.syncOnLaunch)
                 Toggle("Notify when new captures arrive", isOn: $c.notifyOnNewCaptures)
             }

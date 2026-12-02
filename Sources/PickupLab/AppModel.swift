@@ -54,6 +54,9 @@ final class AppModel {
 
     var syncing = false
     var lastSyncMessage: String?
+    /// When the device was last checked (manual or background), and when the next background check is due.
+    var lastChecked: Date?
+    var nextCheck: Date?
     var toast: String?
     var connectionTest: String?
 
@@ -116,18 +119,21 @@ final class AppModel {
     func scheduleAutoSync() {
         autoSyncTask?.cancel()
         let minutes = config.autoSyncMinutes
+        nextCheck = nil
         guard minutes > 0 else { return }
         autoSyncTask = Task { [weak self] in
             while !Task.isCancelled {
+                self?.nextCheck = Date().addingTimeInterval(Double(minutes) * 60)
                 try? await Task.sleep(for: .seconds(Double(minutes) * 60))
                 if Task.isCancelled { return }
                 guard let self, self.deviceConfigured else { continue }
-                await self.sync()
+                await self.sync(background: true)
             }
         }
     }
 
-    func sync() async {
+    /// Checks the device and downloads anything new. Background checks only log when something happens.
+    func sync(background: Bool = false) async {
         guard !syncing else { return }
         guard deviceConfigured else {
             lastSyncMessage = "Set the device address in Settings > Device"
@@ -136,10 +142,13 @@ final class AppModel {
         syncing = true
         defer { syncing = false }
         let client = DeviceClient(config: config)
-        let opts = SyncOptions(delayBetweenDownloadsMs: config.delayBetweenDownloadsMs, inGuitar: config.inGuitar)
+        var opts = SyncOptions(delayBetweenDownloadsMs: config.delayBetweenDownloadsMs, inGuitar: config.inGuitar)
+        opts.quiet = background
         let r = await store.sync(from: client, options: opts)
         lastSyncMessage = r.message
+        lastChecked = Date()
         await reload()
+        if section == .deviceFiles { await refreshDeviceFiles() }
         if !r.newCaptures.isEmpty && config.notifyOnNewCaptures { notify(r) }
     }
 

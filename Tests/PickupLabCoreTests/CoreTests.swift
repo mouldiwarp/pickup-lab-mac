@@ -361,3 +361,63 @@ final class FakeDeletingDevice: DeletingDeviceSource, @unchecked Sendable {
         #expect(s.fileSlug.count == "2026-12-02_1530_pickup-report".count)
     }
 }
+
+@Suite struct TrebleBleedTests {
+    let load = LoadParams(cablePf: 470, volumeKohm: 500, toneKohm: 500, toneCapNf: 22, ampInputKohm: 1000)
+    func at(_ r: RlcModel.Result, _ f: Double) -> Double { r.points.min { abs(log($0.f / f)) < abs(log($1.f / f)) }!.db }
+    func sim(_ knob: Double, _ b: TrebleBleed) -> RlcModel.Result {
+        RlcModel.simulate(r: 8000, l: 4.5, cPf: 120, load: load, volume: VolumeSetting(knob: knob, bleed: b))
+    }
+
+    @Test func fullVolumeMatchesOriginalModelAndIgnoresBleed() {
+        let plain = RlcModel.simulate(r: 8000, l: 4.5, cPf: 120, load: load)
+        for kind in TrebleBleed.Kind.allCases {
+            let r = sim(10, TrebleBleed.defaults(kind))
+            #expect(abs(at(r, 3000) - at(plain, 3000)) < 1e-9)
+        }
+    }
+
+    @Test func volumeDownLosesTrebleAndBleedsRestoreIt() {
+        let none = sim(5, .none)
+        let tilt = { (r: RlcModel.Result) in at(r, 3000) - at(r, 200) }
+        // Turning down the pot alone darkens the sound...
+        #expect(tilt(none) < tilt(sim(10, .none)))
+        // ...and every bleed type gives back treble, the plain cap most of all.
+        let cap = sim(5, TrebleBleed.defaults(.capOnly))
+        let series = sim(5, TrebleBleed.defaults(.seriesRC))
+        let hybrid = sim(5, TrebleBleed.defaults(.seriesRCParallel))
+        #expect(tilt(cap) > tilt(none))
+        #expect(tilt(series) > tilt(none))
+        #expect(tilt(hybrid) > tilt(none))
+        #expect(tilt(cap) > tilt(series))
+        // Volume down is quieter than full volume at low frequencies.
+        #expect(at(none, 200) < at(sim(10, .none), 200) - 6)
+    }
+
+    @Test func cornerFrequency() {
+        let k = TrebleBleed(kind: .seriesRC, capPf: 1200, seriesKohm: 130)
+        #expect(abs(k.cornerHz! - 1020) < 5)
+        #expect(TrebleBleed(kind: .capOnly, capPf: 1000).cornerHz == nil)
+    }
+}
+
+@Suite struct PollingTests {
+    @Test func quietPollsOnlyLogChanges() async throws {
+        let root = tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = Store(paths: DataPaths(root: root))
+        let dev = FakeDevice(["G_PAF.txt": try fixture("G_PAF.txt")])
+        var quiet = SyncOptions(); quiet.quiet = true
+        _ = await store.sync(from: dev, options: quiet)        // new file: logged
+        _ = await store.sync(from: dev, options: quiet)        // nothing new: not logged
+        dev.offline = true
+        _ = await store.sync(from: dev, options: quiet)        // device off: not logged
+        dev.offline = false
+        dev.files["PAF_BRIDGE.txt"] = try fixture("PAF_BRIDGE.txt")
+        let r = await store.sync(from: dev, options: quiet)    // new file: logged, only it downloaded
+        #expect(r.downloaded == ["PAF_BRIDGE.txt"])
+        #expect(try await store.loadSyncLog().count == 2)
+        _ = await store.sync(from: dev)                        // manual sync always logged
+        #expect(try await store.loadSyncLog().count == 3)
+    }
+}

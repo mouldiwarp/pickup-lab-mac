@@ -331,17 +331,29 @@ struct LoadSimView: View {
     @State private var volumeKnob = 10.0
     @State private var toneKnob = 10.0
     @State private var adding: String?
+    @State private var bleed = TrebleBleed.none
+    @State private var showWithoutBleed = true
+    @State private var yRange: YRange = .standard
+
+    enum YRange: String, CaseIterable, Identifiable {
+        case tight, standard, wide
+        var id: String { rawValue }
+        var label: String { switch self { case .tight: "−24 to +24 dB"; case .standard: "−48 to +24 dB"; case .wide: "−72 to +24 dB" } }
+        var domain: ClosedRange<Double> { switch self { case .tight: -24...24; case .standard: -48...24; case .wide: -72...24 } }
+    }
 
     var body: some View {
         let base = load ?? model.config.load
-        let eff = LoadParams(cablePf: base.cablePf,
-                             volumeKohm: base.volumeKohm == 0 ? 0 : RlcModel.toneKnobToKohm(volumeKnob, potKohm: base.volumeKohm),
+        let eff = LoadParams(cablePf: base.cablePf, volumeKohm: base.volumeKohm,
                              toneKohm: RlcModel.toneKnobToKohm(toneKnob, potKohm: base.toneKohm),
                              toneCapNf: base.toneCapNf, ampInputKohm: base.ampInputKohm)
+        let vol = VolumeSetting(knob: volumeKnob, bleed: bleed)
+        let bleedActive = bleed.kind != .none && base.volumeKohm > 0
         let views = (model.compareIds.isEmpty ? Array(model.library.views.prefix(3)) : model.compareIds.compactMap { model.library.view($0) })
-        let sims = views.enumerated().compactMap { i, v -> (PickupView, RlcModel.Result, Int)? in
-            guard let c = v.bench ?? v.inGuitar, let r = RlcModel.simulate(c, load: eff) else { return nil }
-            return (v, r, i)
+        let sims = views.enumerated().compactMap { i, v -> Sim? in
+            guard let c = v.bench ?? v.inGuitar, let r = RlcModel.simulate(c, load: eff, volume: vol) else { return nil }
+            let ref = bleedActive ? RlcModel.simulate(c, load: eff, volume: VolumeSetting(knob: volumeKnob)) : nil
+            return Sim(view: v, result: r, noBleed: ref, index: i)
         }
         HStack(alignment: .top, spacing: 0) {
             Form {
@@ -356,32 +368,48 @@ struct LoadSimView: View {
                     LabeledContent("Volume \(String(format: "%.1f", volumeKnob))") { Slider(value: $volumeKnob, in: 0...10) }.disabled(base.volumeKohm == 0)
                     LabeledContent("Tone \(String(format: "%.1f", toneKnob))") { Slider(value: $toneKnob, in: 0...10) }.disabled(base.toneCapNf == 0)
                 }
+                BleedSection(bleed: $bleed, showWithoutBleed: $showWithoutBleed, volumeKnob: volumeKnob, hasVolume: base.volumeKohm > 0)
+                SwiftUI.Section("Chart") {
+                    Picker("Y axis", selection: $yRange) { ForEach(YRange.allCases) { Text($0.label).tag($0) } }
+                }
                 SwiftUI.Section {
-                    Button("Reset to defaults from Settings") { load = nil; volumeKnob = 10; toneKnob = 10 }
-                    Text("Pickups come from Compare (or the first three in the library). Curves are modelled from each pickup's measured R, L and C, so pickups captured under different loads can be compared fairly.")
+                    Button("Reset to defaults from Settings") { load = nil; volumeKnob = 10; toneKnob = 10; bleed = .none }
+                    Text("Pickups come from Compare (or the first three in the library). Curves are modelled from each pickup's measured R, L and C, so pickups captured under different loads can be compared fairly. The volume pot is modelled as an audio-taper divider with the tone circuit on its input lug.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
             .formStyle(.grouped)
-            .frame(width: 330)
+            .frame(width: 350)
             Divider()
             VStack(alignment: .leading) {
                 HStack {
                     PickupPicker(title: "Add pickup", selection: $adding).frame(maxWidth: 260)
                         .onChange(of: adding) { _, id in if let id { model.toggleCompare(id); adding = nil } }
                     Spacer()
+                    if bleedActive {
+                        Text("Solid: with \(bleed.kind.short)" + (showWithoutBleed ? " · dashed: no bleed" : ""))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                 }
-                BodePlot(series: sims.map { v, r, i in BodeSeries(id: v.id, label: v.name, color: Theme.series(i), points: r.points) },
+                BodePlot(series: series(sims, bleedActive: bleedActive),
                          yLabel: "dB (modelled)",
-                         peaks: sims.map { v, r, i in PeakMarker(id: v.id, f: r.peakHz, db: r.peakDb, color: Theme.series(i)) })
+                         peaks: sims.filter(\.result.hasPeak).map { PeakMarker(id: $0.view.id, f: $0.result.peakHz, db: $0.result.peakDb, color: Theme.series($0.index)) },
+                         yDomain: yRange.domain)
                     .frame(minHeight: 320)
                 Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 4) {
-                    GridRow { Text("Pickup"); Text("Modelled peak"); Text("Peak level") }.font(.caption).foregroundStyle(.secondary)
-                    ForEach(sims, id: \.0.id) { v, r, i in
+                    GridRow {
+                        Text("Pickup"); Text("Modelled peak"); Text("Peak level")
+                        if bleedActive { Text("At 3 kHz vs no bleed") }
+                    }
+                    .font(.caption).foregroundStyle(.secondary)
+                    ForEach(sims, id: \.view.id) { s in
                         GridRow {
-                            HStack { Circle().fill(Theme.series(i)).frame(width: 8); Text(v.name) }
-                            Text(Fmt.hz(r.peakHz)).monospacedDigit()
-                            Text(Fmt.db(r.peakDb)).monospacedDigit()
+                            HStack { Circle().fill(Theme.series(s.index)).frame(width: 8); Text(s.view.name) }
+                            Text(s.result.hasPeak ? Fmt.hz(s.result.peakHz) : "no peak").monospacedDigit()
+                            Text(s.result.hasPeak ? Fmt.db(s.result.peakDb) : "—").monospacedDigit()
+                            if let ref = s.noBleed {
+                                Text(Fmt.db(level(s.result.points, at: 3000) - level(ref.points, at: 3000))).monospacedDigit()
+                            }
                         }
                     }
                 }
@@ -391,8 +419,74 @@ struct LoadSimView: View {
         .navigationTitle("Load Simulator")
     }
 
+    struct Sim {
+        var view: PickupView
+        var result: RlcModel.Result
+        var noBleed: RlcModel.Result?
+        var index: Int
+    }
+
+    func series(_ sims: [Sim], bleedActive: Bool) -> [BodeSeries] {
+        var out: [BodeSeries] = []
+        for s in sims {
+            out.append(BodeSeries(id: s.view.id, label: s.view.name, color: Theme.series(s.index), points: s.result.points))
+            if bleedActive, showWithoutBleed, let ref = s.noBleed {
+                out.append(BodeSeries(id: s.view.id + "-nobleed", label: s.view.name + " (no bleed)",
+                                      color: Theme.series(s.index).opacity(0.55), dashed: true, points: ref.points))
+            }
+        }
+        return out
+    }
+
+    func level(_ pts: [Curves.Point], at f: Double) -> Double {
+        pts.min { abs(log($0.f / f)) < abs(log($1.f / f)) }?.db ?? 0
+    }
+
     func bind(_ kp: WritableKeyPath<LoadParams, Double>, _ base: LoadParams) -> Binding<Double> {
         Binding(get: { base[keyPath: kp] }, set: { var b = base; b[keyPath: kp] = $0; load = b })
+    }
+}
+
+/// Treble bleed type, typical values and the component fields for the chosen type.
+struct BleedSection: View {
+    @Binding var bleed: TrebleBleed
+    @Binding var showWithoutBleed: Bool
+    var volumeKnob: Double
+    var hasVolume: Bool
+
+    var body: some View {
+        SwiftUI.Section {
+            Picker("Type", selection: Binding(get: { bleed.kind }, set: { bleed = TrebleBleed.defaults($0) })) {
+                ForEach(TrebleBleed.Kind.allCases) { Text($0.label).tag($0) }
+            }
+            if bleed.kind != .none {
+                Menu("Typical values") {
+                    ForEach(TrebleBleed.presets(bleed.kind)) { p in Button(p.name) { bleed = p.bleed } }
+                }
+                LabeledContent("Capacitor") { NumberField(value: $bleed.capPf, range: 10...10000, step: 10, unit: "pF") }
+                if bleed.kind != .capOnly {
+                    LabeledContent("Series resistor") { NumberField(value: $bleed.seriesKohm, range: 0...1000, step: 5, unit: "kΩ") }
+                }
+                if bleed.kind == .seriesRCParallel {
+                    LabeledContent("Resistor across cap") { NumberField(value: $bleed.parallelKohm, range: 0...1000, step: 5, unit: "kΩ") }
+                }
+                if let fc = bleed.cornerHz {
+                    LabeledContent("RC corner") { Text(Fmt.hz(fc)).monospacedDigit().foregroundStyle(.secondary) }
+                }
+                Toggle("Also show without bleed (dashed)", isOn: $showWithoutBleed)
+                if !hasVolume {
+                    Text("Needs a volume pot.").font(.caption).foregroundStyle(.orange)
+                } else if volumeKnob >= 10 {
+                    Text("A bleed does nothing with the volume on 10. Turn the volume down to hear it.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        } header: {
+            Text("Treble bleed")
+        } footer: {
+            Text("Fitted between the volume pot's input lug and wiper. Cap only passes treble round the pot as you turn down; a series resistor tames the brightness and keeps the sweep more even; adding a resistor across the cap lets some full-range signal through too.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
     }
 }
 

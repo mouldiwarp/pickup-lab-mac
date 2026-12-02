@@ -51,6 +51,14 @@ struct BodePlot: View {
     var showLegend = true
     var compact = false
     var peaks: [PeakMarker] = []
+    /// Fixed dB range. nil = scale to the data.
+    var yDomain: ClosedRange<Double>? = nil
+
+    /// Keeps lines inside a fixed range so very quiet settings run along the floor instead of off the chart.
+    private func y(_ db: Double) -> Double {
+        guard let d = yDomain else { return db }
+        return min(max(db, d.lowerBound), d.upperBound)
+    }
 
     /// Stacks labels of peaks that sit close together so they don't overlap.
     private var peakLayout: [(marker: PeakMarker, level: Int)] {
@@ -64,13 +72,19 @@ struct BodePlot: View {
         return out
     }
 
+    private var yTicks: [Double]? {
+        guard let d = yDomain else { return nil }
+        let step: Double = d.upperBound - d.lowerBound > 50 ? 12 : 6
+        return Array(stride(from: d.lowerBound, through: d.upperBound, by: step))
+    }
+
     private static let ticks: [Double] = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]
 
     var body: some View {
         Chart {
             ForEach(series) { s in
                 ForEach(s.points.filter { $0.f >= fMin && $0.f <= fMax }) { p in
-                    LineMark(x: .value("Hz", p.f), y: .value(yLabel, p.db), series: .value("Series", s.id))
+                    LineMark(x: .value("Hz", p.f), y: .value(yLabel, y(p.db)), series: .value("Series", s.id))
                         .foregroundStyle(s.color)
                         .lineStyle(StrokeStyle(lineWidth: compact ? 1.2 : 1.8, dash: s.dashed ? [5, 3] : []))
                         .interpolationMethod(.monotone)
@@ -80,7 +94,7 @@ struct BodePlot: View {
                 RuleMark(x: .value("Hz", item.marker.f))
                     .foregroundStyle(item.marker.color.opacity(0.35))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
-                PointMark(x: .value("Hz", item.marker.f), y: .value(yLabel, item.marker.db))
+                PointMark(x: .value("Hz", item.marker.f), y: .value(yLabel, y(item.marker.db)))
                     .foregroundStyle(item.marker.color)
                     .symbolSize(compact ? 18 : 45)
                     .annotation(position: .top, spacing: 6 + CGFloat(item.level) * 20,
@@ -104,14 +118,22 @@ struct BodePlot: View {
             }
         }
         .chartYAxis {
-            AxisMarks(position: .leading) { v in
-                AxisGridLine().foregroundStyle(.secondary.opacity(0.2))
-                AxisValueLabel()
+            if let ticks = yTicks {
+                AxisMarks(position: .leading, values: ticks) { _ in
+                    AxisGridLine().foregroundStyle(.secondary.opacity(0.2))
+                    AxisValueLabel()
+                }
+            } else {
+                AxisMarks(position: .leading) { _ in
+                    AxisGridLine().foregroundStyle(.secondary.opacity(0.2))
+                    AxisValueLabel()
+                }
             }
         }
         .chartYAxisLabel(compact ? "" : yLabel, position: .leading)
         .chartXAxisLabel(compact ? "" : "Frequency", alignment: .center)
         .chartLegend(.hidden)
+        .modifier(FixedYDomain(domain: yDomain))
         .overlay(alignment: .topTrailing) {
             if showLegend && !compact { legend.padding(6) }
         }
@@ -214,5 +236,13 @@ struct MiniBode: View {
         BodePlot(series: BodeSeries.forView(view, color: Theme.gold), fMin: 50, fMax: 20000, showLegend: false, compact: true)
             .chartYAxis(.hidden)
             .chartXAxis(.hidden)
+    }
+}
+
+/// Applies a fixed Y scale only when one is given.
+private struct FixedYDomain: ViewModifier {
+    var domain: ClosedRange<Double>?
+    func body(content: Content) -> some View {
+        if let domain { content.chartYScale(domain: domain) } else { content }
     }
 }

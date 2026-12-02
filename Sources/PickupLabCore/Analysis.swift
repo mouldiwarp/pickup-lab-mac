@@ -281,17 +281,126 @@ public struct LoadParams: Codable, Sendable, Hashable {
     public static let standard = LoadParams(cablePf: 470, volumeKohm: 500, toneKohm: 500, toneCapNf: 22, ampInputKohm: 1000)
 }
 
-/// Lumped pickup model: series R + L, with the coil's self-capacitance C across the output, driving
-/// cable capacitance ‖ volume pot ‖ (tone pot + tone cap) ‖ amp input.
+/// A treble bleed network fitted across the volume pot's input lug (3) and wiper (2).
+/// Typical values from published builds; all are starting points to tune by ear.
+public struct TrebleBleed: Codable, Sendable, Hashable {
+    public enum Kind: String, CaseIterable, Codable, Sendable, Identifiable {
+        case none, capOnly, seriesRC, seriesRCParallel
+        public var id: String { rawValue }
+        public var label: String {
+            switch self {
+            case .none: "None"
+            case .capOnly: "Capacitor only"
+            case .seriesRC: "Capacitor + resistor in series"
+            case .seriesRCParallel: "Series resistor + capacitor ‖ resistor"
+            }
+        }
+        public var short: String {
+            switch self {
+            case .none: "no bleed"
+            case .capOnly: "cap only"
+            case .seriesRC: "series RC"
+            case .seriesRCParallel: "series R + C‖R"
+            }
+        }
+    }
+
+    public var kind: Kind
+    public var capPf: Double
+    /// Resistor in series with the capacitor (series types).
+    public var seriesKohm: Double
+    /// Resistor across the capacitor (third type only).
+    public var parallelKohm: Double
+
+    public init(kind: Kind, capPf: Double, seriesKohm: Double = 0, parallelKohm: Double = 0) {
+        self.kind = kind; self.capPf = capPf; self.seriesKohm = seriesKohm; self.parallelKohm = parallelKohm
+    }
+
+    public static let none = TrebleBleed(kind: .none, capPf: 1000)
+
+    public struct Preset: Identifiable, Sendable {
+        public var name: String
+        public var bleed: TrebleBleed
+        public var id: String { name }
+    }
+
+    /// Typical published values for each type.
+    public static func presets(_ kind: Kind) -> [Preset] {
+        switch kind {
+        case .none: []
+        case .capOnly: [
+            Preset(name: "1000 pF (1960s Fender Telecaster)", bleed: .init(kind: .capOnly, capPf: 1000)),
+            Preset(name: "680 pF", bleed: .init(kind: .capOnly, capPf: 680)),
+            Preset(name: "470 pF (common starting point)", bleed: .init(kind: .capOnly, capPf: 470)),
+            Preset(name: "220 pF (subtle)", bleed: .init(kind: .capOnly, capPf: 220)),
+        ]
+        case .seriesRC: [
+            Preset(name: "1.2 nF + 130 kΩ (Kinman)", bleed: .init(kind: .seriesRC, capPf: 1200, seriesKohm: 130)),
+            Preset(name: "1 nF + 100 kΩ", bleed: .init(kind: .seriesRC, capPf: 1000, seriesKohm: 100)),
+            Preset(name: "1.2 nF + 120 kΩ", bleed: .init(kind: .seriesRC, capPf: 1200, seriesKohm: 120)),
+        ]
+        case .seriesRCParallel: [
+            Preset(name: "1.2 nF ‖ 130 kΩ + 20 kΩ (Fender American Professional)", bleed: .init(kind: .seriesRCParallel, capPf: 1200, seriesKohm: 20, parallelKohm: 130)),
+            Preset(name: "1.2 nF ‖ 150 kΩ + 20 kΩ (Parrish, alt. value)", bleed: .init(kind: .seriesRCParallel, capPf: 1200, seriesKohm: 20, parallelKohm: 150)),
+        ]
+        }
+    }
+
+    public static func defaults(_ kind: Kind) -> TrebleBleed { presets(kind).first?.bleed ?? .none }
+
+    /// Network impedance at angular frequency w, or nil when there is no bleed.
+    func impedance(_ w: Double) -> RlcModel.C? {
+        let c = max(capPf, 1) * 1e-12
+        let zc = RlcModel.C(re: 0, im: -1 / (w * c))
+        switch kind {
+        case .none: return nil
+        case .capOnly: return zc
+        case .seriesRC: return RlcModel.add(zc, RlcModel.C(re: seriesKohm * 1e3, im: 0))
+        case .seriesRCParallel:
+            var zcp = zc
+            if parallelKohm > 0 {
+                zcp = RlcModel.inv(RlcModel.add(RlcModel.inv(zc), RlcModel.C(re: 1 / (parallelKohm * 1e3), im: 0)))
+            }
+            return RlcModel.add(zcp, RlcModel.C(re: seriesKohm * 1e3, im: 0))
+        }
+    }
+
+    /// Corner frequency of the RC pair (series types), for display.
+    public var cornerHz: Double? {
+        let r = kind == .seriesRC ? seriesKohm : kind == .seriesRCParallel ? parallelKohm : 0
+        guard r > 0, capPf > 0 else { return nil }
+        return 1 / (2 * Double.pi * r * 1e3 * capPf * 1e-12)
+    }
+}
+
+/// Where the volume knob is and what is fitted across it.
+public struct VolumeSetting: Sendable, Hashable {
+    /// 0–10, audio taper.
+    public var knob: Double
+    public var bleed: TrebleBleed
+    public init(knob: Double = 10, bleed: TrebleBleed = .none) { self.knob = knob; self.bleed = bleed }
+    public static let full = VolumeSetting()
+}
+
+/// Lumped pickup model: series R + L with the coil's self-capacitance C across its output.
+/// The pickup drives the tone circuit (pot + cap to ground) and the volume pot, wired as a divider:
+/// the top section (lug 3 to wiper) with any treble bleed across it, the bottom section (wiper to ground)
+/// in parallel with the cable capacitance and the amp input.
 public enum RlcModel {
     public struct Result: Sendable {
         public var points: [Curves.Point]
         public var peakHz: Double
         public var peakDb: Double
+        /// False when the curve has no resonant bump, only a maximum at the edge of the range.
+        public var hasPeak: Bool {
+            guard let first = points.first, let last = points.last else { return false }
+            return peakHz > first.f * 1.05 && peakHz < last.f / 1.05
+        }
     }
 
     struct C { var re: Double; var im: Double }
     static func add(_ a: C, _ b: C) -> C { C(re: a.re + b.re, im: a.im + b.im) }
+    static func mul(_ a: C, _ b: C) -> C { C(re: a.re * b.re - a.im * b.im, im: a.re * b.im + a.im * b.re) }
     static func div(_ a: C, _ b: C) -> C {
         let d = b.re * b.re + b.im * b.im
         return C(re: (a.re * b.re + a.im * b.im) / d, im: (a.im * b.re - a.re * b.im) / d)
@@ -300,18 +409,42 @@ public enum RlcModel {
 
     public static let defaultGrid = Curves.logGrid(20, 20000, 240)
 
-    public static func simulate(r: Double, l: Double, cPf: Double, load: LoadParams, freqs: [Double] = defaultGrid) -> Result {
+    /// Fraction of an audio-taper pot between wiper and ground at a knob setting (0–10).
+    public static func audioTaper(_ knob: Double) -> Double {
+        let k = min(max(knob, 0), 10)
+        return (pow(10, k / 10) - 1) / 9
+    }
+
+    public static func simulate(r: Double, l: Double, cPf: Double, load: LoadParams,
+                                volume: VolumeSetting = .full, freqs: [Double] = defaultGrid) -> Result {
         let pts = freqs.map { f -> Curves.Point in
             let w = 2 * Double.pi * f
             let zs = C(re: r, im: w * l)
-            var y = C(re: 0, im: w * (cPf + load.cablePf) * 1e-12)
-            if load.volumeKohm > 0 { y = add(y, C(re: 1 / (load.volumeKohm * 1e3), im: 0)) }
-            if load.ampInputKohm > 0 { y = add(y, C(re: 1 / (load.ampInputKohm * 1e3), im: 0)) }
-            if load.toneCapNf > 0, load.toneKohm.isFinite {
-                y = add(y, inv(C(re: load.toneKohm * 1e3, im: -1 / (w * load.toneCapNf * 1e-9))))
+            // Output side of the volume pot: cable + amp (+ bottom of the pot).
+            var yOut = C(re: 0, im: w * load.cablePf * 1e-12)
+            if load.ampInputKohm > 0 { yOut = add(yOut, C(re: 1 / (load.ampInputKohm * 1e3), im: 0)) }
+            var zTop: C? = nil
+            if load.volumeKohm > 0 {
+                let pot = load.volumeKohm * 1e3
+                let rBottom = max(10, pot * audioTaper(volume.knob))
+                let rTop = pot - rBottom
+                yOut = add(yOut, C(re: 1 / rBottom, im: 0))
+                if rTop > 1 {
+                    var yTop = C(re: 1 / rTop, im: 0)
+                    if let zb = volume.bleed.impedance(w) { yTop = add(yTop, inv(zb)) }
+                    zTop = inv(yTop)
+                }
             }
-            let zl = inv(y)
-            let h = div(zl, add(zs, zl))
+            let zOut = inv(yOut)
+            let zChain = zTop.map { add($0, zOut) } ?? zOut
+            // Pickup output node: coil capacitance ‖ tone circuit ‖ volume chain.
+            var yA = add(C(re: 0, im: w * cPf * 1e-12), inv(zChain))
+            if load.toneCapNf > 0, load.toneKohm.isFinite {
+                yA = add(yA, inv(C(re: load.toneKohm * 1e3, im: -1 / (w * load.toneCapNf * 1e-9))))
+            }
+            let zA = inv(yA)
+            var h = div(zA, add(zs, zA))
+            if zTop != nil { h = mul(h, div(zOut, zChain)) }
             return Curves.Point(f: f, db: 20 * log10((h.re * h.re + h.im * h.im).squareRoot()))
         }
         let peak = pts.max { $0.db < $1.db } ?? Curves.Point(f: 0, db: 0)
@@ -319,10 +452,10 @@ public enum RlcModel {
     }
 
     /// Model for a capture, if it has R, L and C.
-    public static func simulate(_ c: Capture, load: LoadParams) -> Result? {
+    public static func simulate(_ c: Capture, load: LoadParams, volume: VolumeSetting = .full) -> Result? {
         guard let r = c.metrics.resistance20C ?? c.metrics.resistance, let l = c.metrics.inductanceH,
               let cp = c.metrics.capacitancePf, l > 0 else { return nil }
-        return simulate(r: r, l: l, cPf: cp, load: load)
+        return simulate(r: r, l: l, cPf: cp, load: load, volume: volume)
     }
 
     /// Rough mapping from "tone knob 0–10" (audio taper) to resistance in circuit.

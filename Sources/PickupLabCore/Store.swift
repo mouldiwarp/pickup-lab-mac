@@ -17,6 +17,9 @@ public protocol DeletingDeviceSource: DeviceSource {
 extension DeviceClient: DeletingDeviceSource {}
 
 public struct SyncOptions: Sendable {
+    /// Background polls set this so checks that find nothing new (or a device that's switched off)
+    /// don't fill the sync log.
+    public var quiet = false
     public var delayBetweenDownloadsMs: Int = 0
     public var inGuitar = InGuitarRule()
     public init(delayBetweenDownloadsMs: Int = 0, inGuitar: InGuitarRule = InGuitarRule()) {
@@ -249,7 +252,7 @@ public actor Store {
         } catch {
             let r = SyncLogEntry(at: at, ok: false, message: Self.offlineMessage(error), listed: 0,
                                  downloaded: [], newCaptures: [], unchanged: 0, errors: [], offline: true)
-            try? appendSyncLog(r)
+            if !options.quiet { try? appendSyncLog(r) }
             return r
         }
 
@@ -285,7 +288,7 @@ public actor Store {
         }
         result.ok = result.errors.isEmpty
         result.message = "\(result.newCaptures.count) new, \(result.unchanged) unchanged" + (result.errors.isEmpty ? "" : ", \(result.errors.count) failed")
-        try? appendSyncLog(result)
+        if !options.quiet || !result.downloaded.isEmpty || !result.errors.isEmpty { try? appendSyncLog(result) }
         return result
     }
 

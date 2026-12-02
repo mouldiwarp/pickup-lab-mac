@@ -9,7 +9,7 @@ branded PDF report you can ship with a build.
 
 ## Features
 
-- **Sync.** Only files that are new or changed are downloaded. Same-name re-measurements are kept as new versions, never overwritten.
+- **Sync.** While the app is open it checks the analyser on a timer (default every 10 minutes) and when it launches. Only files that are new or changed are downloaded. Same-name re-measurements are kept as new versions, never overwritten.
 - **Device Files.** See what's on the analyser, whether each file has a verified local backup, and delete files from the device once they're safely copied.
 - **Hide and archive.** Take pickups out of the library without losing anything; bring them back from the Hidden & Archived page.
 - **Library.** A card per pickup with a mini frequency response, Tone DNA radar and key figures.
@@ -25,7 +25,7 @@ branded PDF report you can ship with a build.
   - **Tone Map:** any metric against any other.
   - **Find Similar:** curve and metric distance.
   - **Sound Target:** rank pickups against DNA sliders.
-  - **Load Simulator:** an RLC model with cable, pots, tone cap and amp input.
+  - **Load Simulator:** an RLC model with cable, pots, tone cap and amp input. The volume pot is modelled as an audio-taper divider, with optional treble bleed networks across it: capacitor only, capacitor + resistor in series (Kinman style), or series resistor + capacitor with a resistor across it (Fender American Professional style), each with typical values. The Y axis stays fixed while you change values.
   - **Neck/Bridge Pairing:** suggests matched pairs.
 - **Reports.** 1–3 pickups, exported as an A4 or US Letter PDF. Includes a cover, a page per pickup, a comparison, an "in a typical guitar" model and a glossary. Company name, logo, footer and sign-off are set in Settings. Every export gets its own date-and-time-stamped file.
 - **Estimated Tone DNA.** When the analyser leaves the Tone DNA ratings blank, they are estimated from the measured response and clearly marked "est.".

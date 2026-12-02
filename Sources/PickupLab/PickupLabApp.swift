@@ -137,6 +137,10 @@ struct SyncStatusPanel: View {
             if let s = model.lastSyncMessage ?? model.library.lastSync.map({ "\($0.message) · \(Fmt.date($0.at))" }) {
                 Text(s).font(.caption2).foregroundStyle(.secondary).lineLimit(4).fixedSize(horizontal: false, vertical: true).help(s)
             }
+            if let t = model.lastChecked {
+                Text("Checked \(t.formatted(date: .omitted, time: .shortened))" + (model.nextCheck.map { " · next \($0.formatted(date: .omitted, time: .shortened))" } ?? ""))
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
             HStack {
                 if model.deviceConfigured {
                     Button {
