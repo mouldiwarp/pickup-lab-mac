@@ -121,6 +121,15 @@ VERSION=1.0.0 \
 scripts/build-app.sh
 ```
 
+To sign every local build the same way without typing it, put the settings in `scripts/local.env` (git-ignored):
+
+```sh
+SIGN_IDENTITY=<certificate name or SHA-1 from `security find-identity -v -p codesigning`>
+NOTARY_PROFILE=pickuplab   # optional
+```
+
+A stable signature also means macOS remembers the Documents and Local Network permissions between builds.
+
 This produces a stapled `dist/Pickup Lab.app` and `dist/PickupLab-<version>.zip` ready to publish (e.g. as a GitHub release).
 
 You can also set `ICON=path/to/1024px.png` to build an app icon.

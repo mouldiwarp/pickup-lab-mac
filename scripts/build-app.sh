@@ -8,8 +8,18 @@
 #                                              ... and notarize + staple (see README)
 #
 # Optional: BUNDLE_ID, VERSION, BUILD_NUMBER, ICON (path to a 1024x1024 PNG).
+#
+# Any of these can also go in scripts/local.env (git-ignored), e.g. SIGN_IDENTITY=..., so every
+# build is signed the same way without typing it. Values set on the command line win.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+if [[ -f scripts/local.env ]]; then
+  while IFS='=' read -r k v; do
+    [[ -z "$k" || "$k" == \#* ]] && continue
+    [[ -z "${!k:-}" ]] && export "$k=${v%\"}" && export "$k=${!k#\"}"
+  done < scripts/local.env
+fi
 
 APP_NAME="Pickup Lab"
 EXEC="PickupLab"
