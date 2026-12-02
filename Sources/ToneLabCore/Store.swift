@@ -29,7 +29,7 @@ public struct SyncOptions: Sendable {
 }
 
 /// All file-backed data. One actor so syncs and edits never interleave writes.
-/// JSON formats match the original Pickup Lab web app exactly, so either can open the same folder.
+/// JSON formats match the original web app exactly, so either can open the same folder.
 public actor Store {
     public nonisolated let paths: DataPaths
     public var backupsToKeep: Int

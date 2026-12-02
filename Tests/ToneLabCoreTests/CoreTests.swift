@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import PickupLabCore
+@testable import ToneLabCore
 
 func fixture(_ name: String) throws -> Data {
     let url = try #require(Bundle.module.url(forResource: name, withExtension: nil, subdirectory: "Fixtures"))
@@ -10,7 +10,7 @@ func fixture(_ name: String) throws -> Data {
 func fixtureText(_ name: String) throws -> String { String(decoding: try fixture(name), as: UTF8.self) }
 
 func tempRoot() -> URL {
-    let u = FileManager.default.temporaryDirectory.appending(path: "pickuplab-test-\(UUID().uuidString)")
+    let u = FileManager.default.temporaryDirectory.appending(path: "tonelab-test-\(UUID().uuidString)")
     try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
     return u
 }

@@ -1,11 +1,11 @@
-# Pickup Lab
+# ToneLab
 
 A native macOS app for guitar pickup makers who measure their pickups with a **Tonefinder** analyser.
 It pulls new capture files off the analyser over your local network, keeps untouched backups of every raw file,
 and gives you a searchable library, side-by-side comparisons, some creative exploration tools and a
 branded PDF report you can ship with a build.
 
-> Pickup Lab is an independent project. It is not affiliated with or endorsed by the makers of the Tonefinder.
+> ToneLab is an independent project. It is not affiliated with or endorsed by the makers of the Tonefinder.
 
 ## Features
 
@@ -41,9 +41,9 @@ Syncing only reads from the analyser. The device client is limited to three requ
 
 Any other request is refused in code, which covers the device's reset, upgrade, OTA and date-sync pages.
 
-The analyser's web login is checked only in the browser, so Pickup Lab sends no credentials.
+The analyser's web login is checked only in the browser, so ToneLab sends no credentials.
 
-Some capture names contain `#` (e.g. `GIBSON_BURST2_#1.txt`). The device only serves these when `#` is sent literally, so Pickup Lab speaks plain HTTP/1.0 over a socket instead of using URL APIs.
+Some capture names contain `#` (e.g. `GIBSON_BURST2_#1.txt`). The device only serves these when `#` is sent literally, so ToneLab speaks plain HTTP/1.0 over a socket instead of using URL APIs.
 
 ## Requirements
 
@@ -55,8 +55,8 @@ Some capture names contain `#` (e.g. `GIBSON_BURST2_#1.txt`). The device only se
 ```sh
 swift build                 # debug build
 swift test                  # unit tests (no device needed)
-scripts/build-app.sh        # universal, ad-hoc signed app in dist/Pickup Lab.app
-open "dist/Pickup Lab.app"
+scripts/build-app.sh        # universal, ad-hoc signed app in dist/ToneLab.app
+open "dist/ToneLab.app"
 ```
 
 On first run, open **Settings (⌘,) > Device** and enter the analyser's IP address (shown on its screen), then press **Sync now**.
@@ -65,14 +65,14 @@ macOS will ask for two permissions:
 - **Documents** access, if your data folder is in Documents
 - **Local Network** access, needed to reach the analyser
 
-If sync reports "Network is down", allow Pickup Lab in **System Settings > Privacy & Security > Local Network**.
+If sync reports "Network is down", allow ToneLab in **System Settings > Privacy & Security > Local Network**.
 
 Ad-hoc signed builds get a new identity on every build, so macOS may ask for these permissions again after each rebuild. Signing with a stable identity (below) avoids that.
 
 Optional live checks against a real device or data folder (read-only):
 
 ```sh
-PICKUPLAB_LIVE_HOST=192.168.1.50 PICKUPLAB_LIVE_DATA="~/Documents/Pickup Lab" swift test --filter Live
+TONELAB_LIVE_HOST=192.168.1.50 TONELAB_LIVE_DATA="~/Documents/ToneLab" swift test --filter Live
 ```
 
 ## Settings
@@ -87,11 +87,11 @@ PICKUPLAB_LIVE_HOST=192.168.1.50 PICKUPLAB_LIVE_DATA="~/Documents/Pickup Lab" sw
 | Dropdowns | Edit the construction lists: add, rename, reorder, archive, aliases for device values |
 | Maintenance | Import `.txt` files, rebuild from raw backups, restore a backup |
 
-App settings are stored in `~/Library/Application Support/PickupLab/config.json`. Everything else lives in the data folder.
+App settings are stored in `~/Library/Application Support/ToneLab/config.json`. Everything else lives in the data folder.
 
 ## Data layout
 
-Default data folder: `~/Documents/Pickup Lab`
+Default data folder: `~/Documents/ToneLab`
 
 ```
 raw/YYYY-MM-DD/NAME__<sha8>.txt   untouched copies of every downloaded file
@@ -111,17 +111,17 @@ To distribute outside your own Mac you need an Apple Developer account and a **D
 
 ```sh
 # one-off: store notary credentials in the keychain
-xcrun notarytool store-credentials pickuplab --apple-id <apple-id> --team-id <TEAMID>
+xcrun notarytool store-credentials tonelab --apple-id <apple-id> --team-id <TEAMID>
 
 # sign with hardened runtime, notarise and staple
 SIGN_IDENTITY="Developer ID Application: <Name> (<TEAMID>)" \
-NOTARY_PROFILE=pickuplab \
-BUNDLE_ID=com.yourdomain.pickuplab \
+NOTARY_PROFILE=tonelab \
+BUNDLE_ID=com.yourdomain.tonelab \
 VERSION=1.0.0 \
 scripts/build-app.sh
 ```
 
-This produces a stapled `dist/Pickup Lab.app` and `dist/PickupLab-<version>.zip` ready to publish (e.g. as a GitHub release).
+This produces a stapled `dist/ToneLab.app` and `dist/ToneLab-<version>.zip` ready to publish (e.g. as a GitHub release).
 
 You can also set `ICON=path/to/1024px.png` to build an app icon.
 
@@ -130,8 +130,8 @@ The app is not sandboxed, so it can use data folders anywhere you choose. For th
 ## Project layout
 
 ```
-Sources/PickupLabCore/   parsing, device client, sync, storage, analysis (no UI)
-Sources/PickupLab/       SwiftUI app: library, explore tools, reports, settings
+Sources/ToneLabCore/   parsing, device client, sync, storage, analysis (no UI)
+Sources/ToneLab/       SwiftUI app: library, explore tools, reports, settings
 Tests/                   swift-testing suite with sample captures
 scripts/build-app.sh     bundle, sign, notarise
 ```

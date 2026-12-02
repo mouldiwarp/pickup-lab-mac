@@ -1,5 +1,5 @@
 import AppKit
-import PickupLabCore
+import ToneLabCore
 import SwiftUI
 
 /// Reports: pick up to three pickups, fill in the customer details, export a branded PDF.
@@ -156,7 +156,7 @@ struct PreviewPage: View {
 enum PdfRenderer {
     @MainActor static func render(pages: [AnyView], size: CGSize, to url: URL) throws {
         var box = CGRect(origin: .zero, size: size)
-        guard let ctx = CGContext(url as CFURL, mediaBox: &box, [kCGPDFContextCreator: "Pickup Lab"] as CFDictionary) else {
+        guard let ctx = CGContext(url as CFURL, mediaBox: &box, [kCGPDFContextCreator: "ToneLab"] as CFDictionary) else {
             throw CocoaError(.fileWriteUnknown)
         }
         for page in pages {

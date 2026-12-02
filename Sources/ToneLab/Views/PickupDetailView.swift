@@ -1,4 +1,4 @@
-import PickupLabCore
+import ToneLabCore
 import SwiftUI
 
 struct PickupDetailView: View {

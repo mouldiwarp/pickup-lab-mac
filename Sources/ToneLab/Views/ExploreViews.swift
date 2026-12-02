@@ -1,5 +1,5 @@
 import Charts
-import PickupLabCore
+import ToneLabCore
 import SwiftUI
 
 // MARK: - Compare

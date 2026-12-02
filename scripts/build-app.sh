@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# Builds PickupLab.app into dist/.
+# Builds ToneLab.app into dist/.
 #
 #   scripts/build-app.sh                       ad-hoc signed (runs on this Mac)
 #   SIGN_IDENTITY="Developer ID Application: Name (TEAMID)" scripts/build-app.sh
 #                                              Developer ID + hardened runtime, ready to notarize
-#   NOTARY_PROFILE=pickuplab SIGN_IDENTITY=... scripts/build-app.sh
+#   NOTARY_PROFILE=tonelab SIGN_IDENTITY=... scripts/build-app.sh
 #                                              ... and notarize + staple (see README)
 #
 # Optional: BUNDLE_ID, VERSION, BUILD_NUMBER, ICON (path to a 1024x1024 PNG).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-APP_NAME="Pickup Lab"
-EXEC="PickupLab"
-BUNDLE_ID="${BUNDLE_ID:-io.github.pickuplab.PickupLab}"
+APP_NAME="ToneLab"
+EXEC="ToneLab"
+BUNDLE_ID="${BUNDLE_ID:-io.github.tonelab.ToneLab}"
 VERSION="${VERSION:-$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || true)}"
 VERSION="${VERSION:-0.1.0}"
 BUILD_NUMBER="${BUILD_NUMBER:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}"
@@ -60,8 +60,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSLocalNetworkUsageDescription</key>
-  <string>Pickup Lab reads capture files from your Tonefinder analyser on the local network. It only downloads; it never changes anything on the device.</string>
-  <key>NSHumanReadableCopyright</key><string>MIT licensed. Pickup Lab contributors.</string>
+  <string>ToneLab reads capture files from your Tonefinder analyser on the local network. It only downloads; it never changes anything on the device.</string>
+  <key>NSHumanReadableCopyright</key><string>MIT licensed. ToneLab contributors.</string>
   $ICON_KEY
 </dict>
 </plist>
@@ -70,7 +70,7 @@ PLIST
 if [[ -n "${SIGN_IDENTITY:-}" ]]; then
   echo "==> Signing with: $SIGN_IDENTITY (hardened runtime)"
   codesign --force --timestamp --options runtime \
-    --entitlements Resources/PickupLab.entitlements \
+    --entitlements Resources/ToneLab.entitlements \
     --sign "$SIGN_IDENTITY" "$APP"
 else
   echo "==> Ad-hoc signing (local use only; set SIGN_IDENTITY to distribute)"
@@ -81,7 +81,7 @@ codesign --verify --strict --verbose=1 "$APP"
 if [[ -n "${NOTARY_PROFILE:-}" ]]; then
   [[ -n "${SIGN_IDENTITY:-}" ]] || { echo "Notarization needs SIGN_IDENTITY"; exit 1; }
   echo "==> Notarizing (profile: $NOTARY_PROFILE)"
-  ZIP="dist/PickupLab-$VERSION.zip"
+  ZIP="dist/ToneLab-$VERSION.zip"
   ditto -c -k --keepParent "$APP" "$ZIP"
   xcrun notarytool submit "$ZIP" --keychain-profile "$NOTARY_PROFILE" --wait
   xcrun stapler staple "$APP"

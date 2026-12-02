@@ -1,4 +1,4 @@
-import PickupLabCore
+import ToneLabCore
 import SwiftUI
 
 // MARK: - Hidden & Archived
@@ -42,7 +42,7 @@ struct HiddenArchivedView: View {
                     deleting = rows.filter { ids.contains($0.id) }
                 } label: { Label("Delete from library…", systemImage: "trash") }
                     .disabled(ids.isEmpty)
-                    .help("Permanently remove the selected pickups and their captures from Pickup Lab")
+                    .help("Permanently remove the selected pickups and their captures from ToneLab")
             }
             .padding(12)
             Divider()
@@ -120,7 +120,7 @@ struct LibraryDeleteSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Label("Delete \(pickups.count) pickup\(pickups.count == 1 ? "" : "s") from the library?", systemImage: "trash")
                 .font(.headline)
-            Text("Removes \(pickups.count == 1 ? "this pickup" : "these pickups"), \(captures) capture\(captures == 1 ? "" : "s"), notes and construction details from Pickup Lab. A backup is taken first, so you can undo this from Settings > Maintenance > Restore. Files on the Tonefinder are not touched, and a later sync won't bring these back.")
+            Text("Removes \(pickups.count == 1 ? "this pickup" : "these pickups"), \(captures) capture\(captures == 1 ? "" : "s"), notes and construction details from ToneLab. A backup is taken first, so you can undo this from Settings > Maintenance > Restore. Files on the Tonefinder are not touched, and a later sync won't bring these back.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
@@ -300,7 +300,7 @@ struct DeleteConfirmSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Label("Delete \(ok.count) file\(ok.count == 1 ? "" : "s") from the Tonefinder?", systemImage: "trash")
                 .font(.headline)
-            Text("This can't be undone on the device. Local backups are kept, so the captures stay in Pickup Lab.")
+            Text("This can't be undone on the device. Local backups are kept, so the captures stay in ToneLab.")
                 .font(.callout).foregroundStyle(.secondary)
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
