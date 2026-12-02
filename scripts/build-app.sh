@@ -61,6 +61,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSLocalNetworkUsageDescription</key>
   <string>Pickup Lab reads capture files from your Tonefinder analyser on the local network. It only downloads; it never changes anything on the device.</string>
+  <key>NSBonjourServices</key><array><string>_pickuplab._tcp</string></array>
   <key>NSHumanReadableCopyright</key><string>MIT licensed. Pickup Lab contributors.</string>
   $ICON_KEY
 </dict>

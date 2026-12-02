@@ -65,7 +65,7 @@ macOS will ask for two permissions:
 - **Documents** access, if your data folder is in Documents
 - **Local Network** access, needed to reach the analyser
 
-If sync reports "Network is down", allow Pickup Lab in **System Settings > Privacy & Security > Local Network**.
+If sync reports that the device isn't reachable because of local network access, press **Allow network access…** in the sidebar (or **Settings > Device > Check / ask macOS**). It asks macOS for permission, or opens **System Settings > Privacy & Security > Local Network** if it was blocked before.
 
 Ad-hoc signed builds get a new identity on every build, so macOS may ask for these permissions again after each rebuild. Signing with a stable identity (below) avoids that.
 

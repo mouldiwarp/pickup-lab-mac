@@ -137,6 +137,24 @@ struct SyncStatusPanel: View {
             if let s = model.lastSyncMessage ?? model.library.lastSync.map({ "\($0.message) · \(Fmt.date($0.at))" }) {
                 Text(s).font(.caption2).foregroundStyle(.secondary).lineLimit(4).fixedSize(horizontal: false, vertical: true).help(s)
             }
+            if model.localNetworkBlocked {
+                HStack(spacing: 6) {
+                    Button {
+                        Task { await model.requestLocalNetwork() }
+                    } label: {
+                        if model.checkingLocalNetwork {
+                            HStack(spacing: 4) { ProgressView().controlSize(.mini); Text("Waiting for macOS…") }
+                        } else {
+                            Label("Allow network access…", systemImage: "network").fixedSize()
+                        }
+                    }
+                    .disabled(model.checkingLocalNetwork)
+                    .help("Asks macOS for Local Network permission. If you've blocked it before, opens System Settings so you can switch it on.")
+                    Button { LocalNetworkAccess.openSystemSettings() } label: { Image(systemName: "gearshape") }
+                        .help("Open System Settings > Privacy & Security > Local Network")
+                }
+                .controlSize(.small)
+            }
             if let t = model.lastChecked {
                 Text("Checked \(t.formatted(date: .omitted, time: .shortened))" + (model.nextCheck.map { " · next \($0.formatted(date: .omitted, time: .shortened))" } ?? ""))
                     .font(.caption2).foregroundStyle(.secondary)

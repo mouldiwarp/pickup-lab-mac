@@ -117,7 +117,24 @@ struct DeviceSettings: View {
                     }
                 }
             } header: { Text("Tonefinder") } footer: {
-                Text("Read-only. The app only ever requests the file list (/serverFiles) and individual .txt captures. It never calls the device's delete, reset, upgrade or clock pages, and needs no password (the device login is only a browser-side check).")
+                Text("Syncing only reads: the file list (/serverFiles) and individual .txt captures. Files are deleted from the device only when you do it on the Device Files page. The device's reset, upgrade and clock pages are never called, and no password is needed (the device login is only a browser-side check).")
+            }
+            SwiftUI.Section {
+                LabeledContent("Local network access") {
+                    HStack {
+                        if model.checkingLocalNetwork {
+                            ProgressView().controlSize(.small)
+                            Text("Waiting for macOS…").foregroundStyle(.secondary)
+                        } else if let s = model.localNetwork {
+                            Text(s.label).foregroundStyle(s == .granted ? Theme.ok : .orange)
+                        }
+                        Button("Check / ask macOS") { Task { await model.requestLocalNetwork() } }
+                            .disabled(model.checkingLocalNetwork)
+                        Button("Open System Settings") { LocalNetworkAccess.openSystemSettings() }
+                    }
+                }
+            } header: { Text("macOS permission") } footer: {
+                Text("macOS asks once whether Pickup Lab may reach devices on your network. If you clicked Don't Allow, or a rebuilt copy lost the permission, switch Pickup Lab on in System Settings > Privacy & Security > Local Network.")
             }
             SwiftUI.Section("Timing") {
                 LabeledContent("List timeout") { NumberField(value: $c.listTimeoutSeconds, range: 1...60, step: 1, unit: "s") }

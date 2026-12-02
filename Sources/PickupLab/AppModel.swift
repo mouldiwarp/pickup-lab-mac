@@ -56,6 +56,35 @@ final class AppModel {
     var lastSyncMessage: String?
     /// When the device was last checked (manual or background), and when the next background check is due.
     var lastChecked: Date?
+    /// Result of the last Local Network permission check, and whether one is running.
+    var localNetwork: LocalNetworkAccess.Status?
+    var checkingLocalNetwork = false
+    /// True when the last device error looks like macOS Local Network privacy blocking us.
+    var localNetworkBlocked: Bool {
+        if localNetwork == .denied { return true }
+        if localNetwork == .granted { return false }
+        let msg = lastSyncMessage ?? library.lastSync?.message ?? ""
+        return msg.localizedCaseInsensitiveContains("local network access")
+    }
+
+    /// Asks macOS for Local Network access (shows its prompt the first time). If it's allowed, syncs straight away;
+    /// if it's blocked, opens the right System Settings page.
+    func requestLocalNetwork() async {
+        checkingLocalNetwork = true
+        let s = await LocalNetworkAccess.request()
+        checkingLocalNetwork = false
+        localNetwork = s
+        switch s {
+        case .granted:
+            toast = "Local network access allowed"
+            if deviceConfigured { await sync() }
+        case .denied:
+            toast = "macOS is blocking local network access. Turn on Pickup Lab in the Local Network list."
+            LocalNetworkAccess.openSystemSettings()
+        case .undetermined:
+            toast = "Couldn't confirm local network access. Check System Settings > Privacy & Security > Local Network."
+        }
+    }
     var nextCheck: Date?
     var toast: String?
     var connectionTest: String?
