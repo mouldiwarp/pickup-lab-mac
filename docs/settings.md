@@ -63,7 +63,7 @@ Branding and background images are read from your own Mac when the app runs. The
 
 ## Load model
 
-The standard guitar circuit used by the Load Simulator's **Reset to defaults** and the report's "In a typical guitar" page.
+The standard guitar circuit used by the Load Simulator's **Reset to defaults from Settings** button and the report's "In a typical guitar" page.
 
 | Setting | Default |
 | --- | --- |
