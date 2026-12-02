@@ -58,6 +58,8 @@ final class AppModel {
     /// Unsaved Bulk Edit changes, kept while you move around the app.
     var bulkDrafts: [String: Pickup] = [:]
     var bulkTagText: [String: String] = [:]
+    /// Bulk Edit column sort; kept while the app is open so it survives switching pages.
+    var bulkSort: [KeyPathComparator<BulkEditView.Row>] = [KeyPathComparator(\BulkEditView.Row[key: "name"])]
 
     var syncing = false
     var lastSyncMessage: String?

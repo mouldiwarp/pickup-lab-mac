@@ -6,18 +6,19 @@ struct LibraryView: View {
     @State private var query = ""
     @State private var only: Filter = .all
     @State private var facet: [String: String] = [:]
-    @State private var sort: Sort = .newest
+    @AppStorage("librarySort") private var sortKey = "captured"
+    @AppStorage("librarySortAscending") private var sortAscending = false
     @State private var showHelp = false
 
     enum Filter: String, CaseIterable, Identifiable { case all, bench, inGuitar; var id: String { rawValue }
         var label: String { self == .all ? "All" : self == .bench ? "Bench" : "In guitar" } }
-    enum Sort: String, CaseIterable, Identifiable { case newest, name, resistance, inductance, resonance; var id: String { rawValue } }
 
     static let facetFields = ["pickupType", "position", "magnetType", "wireAWG"]
 
     var body: some View {
         @Bindable var model = model
         let compiled = Query.compile(query)
+        let key = sortKey
         let filtered = model.library.views.filter { v in
             switch only {
             case .all: break
@@ -26,7 +27,10 @@ struct LibraryView: View {
             }
             for (k, val) in facet where !val.isEmpty { if v.field(k) != val { return false } }
             return compiled.pred(v)
-        }.sorted(by: sorter)
+        }.sorted(using: [KeyPathComparator(\PickupView[sortKey: key], order: sortAscending ? .forward : .reverse)]) {
+            $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }
+        let highlight = PickupSortKey.find(sortKey)
 
         if let sel = model.selectedPickup, let v = model.library.view(sel) {
             PickupDetailView(view: v)
@@ -48,7 +52,7 @@ struct LibraryView: View {
                         if !model.library.suggestions.isEmpty { suggestions.padding([.horizontal, .top]) }
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 14)], spacing: 14) {
                             ForEach(filtered) { v in
-                                PickupCard(view: v)
+                                PickupCard(view: v, highlight: highlight.cardLabel == nil ? nil : (highlight.cardLabel!, highlight.cardValue(v) ?? "—"))
                                     .onTapGesture { model.selectedPickup = v.id }
                                     .contextMenu { PickupStatusMenu(view: v) }
                             }
@@ -64,12 +68,7 @@ struct LibraryView: View {
 
     @ToolbarContentBuilder var libraryToolbar: some ToolbarContent {
         ToolbarItemGroup {
-            Picker("Sort", selection: $sort) {
-                Text("Newest").tag(Sort.newest); Text("Name").tag(Sort.name)
-                Text("DC resistance").tag(Sort.resistance); Text("Inductance").tag(Sort.inductance)
-                Text("Loaded resonance").tag(Sort.resonance)
-            }
-            .pickerStyle(.menu)
+            PickupSortMenu(key: $sortKey, ascending: $sortAscending)
             Button { ImportPanel.run(model) } label: { Label("Import files", systemImage: "square.and.arrow.down") }
         }
     }
@@ -128,22 +127,13 @@ struct LibraryView: View {
         .padding(10)
         .background(Theme.gold.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
     }
-
-    func sorter(_ a: PickupView, _ b: PickupView) -> Bool {
-        func m(_ v: PickupView, _ k: MetricKey) -> Double { v.primary.metrics[k] ?? -.infinity }
-        switch sort {
-        case .newest: return a.primary.sortDate > b.primary.sortDate
-        case .name: return a.name.localizedStandardCompare(b.name) == .orderedAscending
-        case .resistance: return m(a, .resistance20C) > m(b, .resistance20C)
-        case .inductance: return m(a, .inductanceH) > m(b, .inductanceH)
-        case .resonance: return m(a, .loadedResonantHz) > m(b, .loadedResonantHz)
-        }
-    }
 }
 
 struct PickupCard: View {
     @Environment(AppModel.self) private var model
     var view: PickupView
+    /// The value being sorted on, when the card doesn't already show it.
+    var highlight: (label: String, value: String)? = nil
 
     var body: some View {
         let c = view.primary
@@ -164,6 +154,7 @@ struct PickupCard: View {
                 stat("R", Fmt.ohm(c.metrics.resistance20C ?? c.metrics.resistance))
                 stat("L", Fmt.henry(c.metrics.inductanceH))
                 stat(c.inGuitar ? "f in gtr" : "f loaded", Fmt.hz(c.metrics.loadedResonantHz))
+                if let highlight { stat(highlight.label, highlight.value, gold: true) }
             }
             HStack {
                 Text(Fmt.day(c.sortDate)).font(.caption2).foregroundStyle(.secondary)
@@ -179,10 +170,10 @@ struct PickupCard: View {
         .contentShape(Rectangle())
     }
 
-    func stat(_ k: String, _ v: String) -> some View {
+    func stat(_ k: String, _ v: String, gold: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(k).font(.caption2).foregroundStyle(.secondary)
-            Text(v).font(.caption.monospacedDigit().weight(.medium))
+            Text(k).font(.caption2).foregroundStyle(gold ? Theme.gold : .secondary)
+            Text(v).font(.caption.monospacedDigit().weight(.medium)).foregroundStyle(gold ? Theme.gold : .primary)
         }
     }
 

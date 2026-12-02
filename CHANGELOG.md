@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Library sorting:** sort the cards by date, name, construction, any measured value (resistance, inductance, capacitance, resonances, Q, peak level, magnet strength) or Tone DNA axis, ascending or descending. The value being sorted on is shown on each card. The choice is remembered.
+- **Column sorting in tables:** click a column title in Bulk Edit, Hidden & Archived or Device Files to sort by it, and click again to reverse. Blank values always go last. Bulk Edit also has a Captured date column.
+
 ## 0.1.3
 
 - **Full check:** every 24 hours by default (configurable from 6 hours to weekly, or off) Pickup Lab downloads every file and compares checksums, so it also catches edits on the analyser that kept the file the same size. It waits for other syncs, skips the first 2 minutes after opening, and only reads from the device. **Full check now** runs one on demand.

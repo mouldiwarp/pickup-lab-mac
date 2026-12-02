@@ -10,6 +10,7 @@ struct HiddenArchivedView: View {
     @State private var filter: Filter = .all
     @State private var selection = Set<String>()
     @State private var deleting: [PickupView] = []
+    @State private var sortOrder = [KeyPathComparator(\PickupView[sortKey: "name"])]
 
     enum Filter: String, CaseIterable, Identifiable {
         case all, hidden, archived
@@ -25,6 +26,7 @@ struct HiddenArchivedView: View {
             case .archived: v.pickup.effectiveStatus == .archived
             }
         }
+        .sorted(using: sortOrder) { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     var body: some View {
@@ -51,17 +53,17 @@ struct HiddenArchivedView: View {
                           message: "Hide or archive pickups from a library card's right-click menu, the pickup page, or the Device Files page. They come back here.",
                           icon: "eye.slash")
             } else {
-                Table(rows, selection: $selection) {
-                    TableColumn("Pickup") { v in
+                Table(rows, selection: $selection, sortOrder: $sortOrder) {
+                    TableColumn("Pickup", value: \PickupView[sortKey: "name"]) { v in
                         HStack(spacing: 6) {
                             Text(v.name).fontWeight(.medium)
                             if v.hasInGuitar { InGuitarBadge(compact: true) }
                         }
                     }
-                    TableColumn("Status") { v in StatusChip(status: v.pickup.effectiveStatus) }.width(90)
-                    TableColumn("Type") { v in Text([v.field("pickupType"), v.field("position")].filter { !$0.isEmpty }.joined(separator: " · ")) }
-                    TableColumn("Captures") { v in Text(v.captures.map(\.fileName).joined(separator: ", ")).lineLimit(1).help(v.captures.map(\.fileName).joined(separator: "\n")) }
-                    TableColumn("Changed") { v in Text(Fmt.date(v.pickup.updatedAt)) }.width(140)
+                    TableColumn("Status", value: \PickupView[sortKey: "status"]) { v in StatusChip(status: v.pickup.effectiveStatus) }.width(90)
+                    TableColumn("Type", value: \PickupView[sortKey: "type"]) { v in Text([v.field("pickupType"), v.field("position")].filter { !$0.isEmpty }.joined(separator: " · ")) }
+                    TableColumn("Captures", value: \PickupView[sortKey: "captures"]) { v in Text(v.captures.map(\.fileName).joined(separator: ", ")).lineLimit(1).help(v.captures.map(\.fileName).joined(separator: "\n")) }
+                    TableColumn("Changed", value: \PickupView[sortKey: "changed"]) { v in Text(Fmt.date(v.pickup.updatedAt)) }.width(140)
                     TableColumn("") { v in
                         HStack {
                             Button("Open") { model.section = .library; model.selectedPickup = v.id }
@@ -179,6 +181,7 @@ struct DeviceFilesView: View {
     @State private var confirming: [DeviceFile] = []
     @State private var markAfter: MarkAfter = .hidden
     @State private var results: [DeviceDeleteResult] = []
+    @State private var sortOrder = [KeyPathComparator(\Row[key: "name"])]
 
     enum MarkAfter: String, CaseIterable, Identifiable {
         case none, hidden, archived
@@ -192,6 +195,15 @@ struct DeviceFilesView: View {
         var backedUp: Bool
         var view: PickupView?
         var id: String { file.name }
+
+        nonisolated subscript(key key: String) -> SortValue {
+            switch key {
+            case "size": .number(Double(file.size))
+            case "backup": .number(backedUp ? 1 : 0)
+            case "record": SortValue(view?.name)
+            default: SortValue(file.name)
+            }
+        }
     }
 
     var rows: [Row] {
@@ -199,6 +211,7 @@ struct DeviceFilesView: View {
             Row(file: f, backedUp: model.verifiedBackups.contains(f.name),
                 view: model.library.viewForDeviceFile(f.name, index: model.deviceIndex))
         }
+        .sorted(using: sortOrder) { $0.file.name.localizedStandardCompare($1.file.name) == .orderedAscending }
     }
 
     var body: some View {
@@ -226,10 +239,10 @@ struct DeviceFilesView: View {
             } else if rows.isEmpty && !model.deviceBusy {
                 EmptyHint(title: "No files on the device", message: "Press Refresh to list the Tonefinder's captures.", icon: "externaldrive")
             } else {
-                Table(rows, selection: $selection) {
-                    TableColumn("File on device") { r in Text(r.file.name).fontWeight(.medium) }
-                    TableColumn("Size") { r in Text("\(r.file.size) B").monospacedDigit().foregroundStyle(.secondary) }.width(70)
-                    TableColumn("Local backup") { r in
+                Table(rows, selection: $selection, sortOrder: $sortOrder) {
+                    TableColumn("File on device", value: \Row[key: "name"]) { r in Text(r.file.name).fontWeight(.medium) }
+                    TableColumn("Size", value: \Row[key: "size"]) { r in Text("\(r.file.size) B").monospacedDigit().foregroundStyle(.secondary) }.width(70)
+                    TableColumn("Local backup", value: \Row[key: "backup"]) { r in
                         if r.backedUp {
                             Label("Verified", systemImage: "checkmark.seal.fill").foregroundStyle(Theme.ok)
                         } else {
@@ -238,7 +251,7 @@ struct DeviceFilesView: View {
                         }
                     }
                     .width(110)
-                    TableColumn("Pickup record") { r in
+                    TableColumn("Pickup record", value: \Row[key: "record"]) { r in
                         if let v = r.view {
                             HStack(spacing: 6) {
                                 Text(v.name)

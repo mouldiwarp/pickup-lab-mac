@@ -15,6 +15,15 @@ struct BulkEditView: View {
     struct Row: Identifiable {
         var view: PickupView
         var id: String { view.id }
+
+        /// Sort value for a column. Measured columns use the bench capture, as the cells do.
+        nonisolated subscript(key key: String) -> SortValue {
+            if key.hasPrefix("m."), let k = MetricKey(rawValue: String(key.dropFirst(2))) {
+                let m = (view.bench ?? view.primary).metrics
+                return SortValue(m[k] ?? (k == .resistance20C ? m.resistance : nil))
+            }
+            return view[sortKey: key]
+        }
     }
 
     struct BulkField: Identifiable, Hashable {
@@ -31,8 +40,8 @@ struct BulkEditView: View {
                 q.isEmpty || [v.name, v.pickup.maker, v.pickup.model, v.pickup.serial, v.pickup.guitar]
                     .contains { $0.lowercased().contains(q) }
             }
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
             .map(Row.init)
+            .sorted(using: model.bulkSort) { $0.view.name.localizedStandardCompare($1.view.name) == .orderedAscending }
     }
 
     var constructionFields: [BulkField] {
@@ -147,16 +156,17 @@ struct BulkEditView: View {
     // MARK: Table
 
     var table: some View {
-        Table(rows, selection: $selection) {
+        @Bindable var model = model
+        return Table(rows, selection: $selection, sortOrder: $model.bulkSort) {
             Group {
-                TableColumn("Name") { (r: Row) in
+                TableColumn("Name", value: \Row[key: "name"]) { (r: Row) in
                     HStack(spacing: 4) {
                         if changedIds.contains(r.id) { Circle().fill(Theme.gold).frame(width: 6, height: 6).help("Unsaved changes") }
                         TextField("Name", text: text(r.view, \.name))
                     }
                 }
                 .width(min: 150, ideal: 190)
-                TableColumn("Status") { (r: Row) in
+                TableColumn("Status", value: \Row[key: "status"]) { (r: Row) in
                     Picker("", selection: Binding(
                         get: { pending(r.view).effectiveStatus },
                         set: { s in edit(r.view) { $0.status = s == .active ? nil : s } })) {
@@ -165,22 +175,26 @@ struct BulkEditView: View {
                     .labelsHidden()
                 }
                 .width(90)
-                TableColumn("DC R 20 °C") { (r: Row) in measured(r.view, .resistance20C, fallback: .resistance) }.width(80)
-                TableColumn("Inductance") { (r: Row) in measured(r.view, .inductanceH) }.width(75)
-                TableColumn("Loaded peak") { (r: Row) in measured(r.view, .loadedResonantHz) }.width(80)
+                TableColumn("DC R 20 °C", value: \Row[key: "m.resistance20C"]) { (r: Row) in measured(r.view, .resistance20C, fallback: .resistance) }.width(80)
+                TableColumn("Inductance", value: \Row[key: "m.inductanceH"]) { (r: Row) in measured(r.view, .inductanceH) }.width(75)
+                TableColumn("Loaded peak", value: \Row[key: "m.loadedResonantHz"]) { (r: Row) in measured(r.view, .loadedResonantHz) }.width(80)
+                TableColumn("Captured", value: \Row[key: "captured"]) { (r: Row) in
+                    Text(Fmt.day(r.view.primary.sortDate)).monospacedDigit().foregroundStyle(.secondary)
+                }
+                .width(80)
             }
             Group {
-                TableColumn("Maker") { (r: Row) in TextField("", text: text(r.view, \.maker)) }.width(min: 80, ideal: 110)
-                TableColumn("Model") { (r: Row) in TextField("", text: text(r.view, \.model)) }.width(min: 80, ideal: 110)
-                TableColumn("Serial") { (r: Row) in TextField("", text: text(r.view, \.serial)) }.width(min: 60, ideal: 80)
-                TableColumn("Installed in") { (r: Row) in TextField("", text: text(r.view, \.guitar)) }.width(min: 80, ideal: 110)
-                TableColumn("Tags") { (r: Row) in
+                TableColumn("Maker", value: \Row[key: "maker"]) { (r: Row) in TextField("", text: text(r.view, \.maker)) }.width(min: 80, ideal: 110)
+                TableColumn("Model", value: \Row[key: "model"]) { (r: Row) in TextField("", text: text(r.view, \.model)) }.width(min: 80, ideal: 110)
+                TableColumn("Serial", value: \Row[key: "serial"]) { (r: Row) in TextField("", text: text(r.view, \.serial)) }.width(min: 60, ideal: 80)
+                TableColumn("Installed in", value: \Row[key: "guitar"]) { (r: Row) in TextField("", text: text(r.view, \.guitar)) }.width(min: 80, ideal: 110)
+                TableColumn("Tags", value: \Row[key: "tags"]) { (r: Row) in
                     TextField("", text: Binding(get: { tagText(r.view) }, set: { model.bulkTagText[r.id] = $0 }))
                 }
                 .width(min: 80, ideal: 120)
             }
             TableColumnForEach(constructionFields) { (f: BulkField) in
-                TableColumn(f.label) { (r: Row) in constructionCell(r.view, f) }.width(min: 90, ideal: 120)
+                TableColumn(f.label, value: \Row[key: "f." + f.id]) { (r: Row) in constructionCell(r.view, f) }.width(min: 90, ideal: 120)
             }
         }
     }
@@ -226,6 +240,8 @@ struct BulkEditView: View {
         let n = changedIds.count
         return HStack {
             Text("\(rows.count) pickups").foregroundStyle(.secondary)
+            Text("· Click a column title to sort; click again to reverse. Blanks go last. Rows re-sort when you save.")
+                .font(.caption).foregroundStyle(.tertiary).lineLimit(1)
             Spacer()
             if n > 0 { Text("\(n) pickup\(n == 1 ? "" : "s") changed").foregroundStyle(Theme.gold) }
             Button("Discard") { model.bulkDrafts = [:]; model.bulkTagText = [:]; lastApply = nil }

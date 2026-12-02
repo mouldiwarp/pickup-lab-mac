@@ -27,6 +27,16 @@ In-guitar pickups have an amber **IN GUITAR** badge, and pickups with only in-gu
 
 Click a card to open the [pickup details](#pickup-details). Right-click a card to hide or archive it.
 
+### Sorting
+
+The **Sort** menu in the toolbar orders the cards by:
+
+- **General:** date captured, name, pickup type, position, magnet, wire gauge or maker
+- **Measured:** DC resistance, inductance, self capacitance, loaded resonance, loaded peak level, loaded Q, unloaded resonance, unloaded Q or magnet strength
+- **Tone DNA:** brightness, clarity, compression, attack or body
+
+The arrow next to it flips between ascending and descending. Picking a key starts in its natural direction: highest or newest first for measurements and dates, A–Z for text. Pickups with no value for the key always go to the end. When you sort by a value the card doesn't normally show (for example Q or a Tone DNA axis), it's added to each card in gold. Your choice is remembered.
+
 ### Filters
 
 The bar under the search box filters by **All / Bench / In guitar**, pickup type, position, magnet and wire gauge. The count on the right shows how many pickups match.
@@ -85,6 +95,7 @@ A table of every pickup's editable details, for tidying up many pickups at once.
 - **Edit in place:** click a cell to change it.
 - **Set on N selected:** select rows (⇧-click or ⌘-click), choose a field and a value, then press **Apply**. Locked cells are skipped, and the app tells you how many were skipped.
 - **Unsaved rows** have a gold dot. Nothing is written until you press **Save changes** (⌘S). **Discard** throws away unsaved edits.
+- **Sort** by any column, as in a spreadsheet: click a column title to sort by it, and click it again to reverse. Numbers sort by value, text in natural order ("Coil 2" before "Coil 10"), and blank cells always go to the bottom. Rows re-sort when you save, not while you type.
 - **Filter** the table with the search box. The **Include hidden & archived** switch adds those pickups.
 
 Device-supplied values are locked here too. The storage layer also refuses any change to them, so they can't be overwritten by mistake. A backup of the database is taken before every save.
@@ -133,6 +144,8 @@ Paper size (A4 or US Letter), logo, company name, footer and sign-off are set in
 | **Archive** | Same places | Same as hide, but listed separately, for pickups you've sold or retired |
 | **Unhide / unarchive** | **Hidden & Archived** page | Brings the pickup back |
 | **Delete from library** | **Hidden & Archived** page only | Permanently removes the pickup and its captures from the library |
+
+Click a column title on the **Hidden & Archived** page to sort by it.
 
 A later sync never brings back a hidden, archived or deleted pickup.
 
@@ -194,7 +207,7 @@ Changed copies of captures already in your library, found by a sync or by the da
 
 ![Device Files](images/devicefiles.png)
 
-Lists the files currently on the analyser, with their size, whether a verified local backup exists, and which pickup record they belong to. Select files to hide or archive their records, or delete them from the device. See [Device and sync](device-and-sync.md#deleting-files-from-the-analyser).
+Lists the files currently on the analyser, with their size, whether a verified local backup exists, and which pickup record they belong to. Click a column title to sort. Select files to hide or archive their records, or delete them from the device. See [Device and sync](device-and-sync.md#deleting-files-from-the-analyser).
 
 ### Sync Log
 
