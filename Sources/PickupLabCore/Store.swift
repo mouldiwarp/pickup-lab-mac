@@ -9,6 +9,13 @@ public protocol DeviceSource: Sendable {
 
 extension DeviceClient: DeviceSource {}
 
+/// A device that can also delete files (the real Tonefinder, or a test double).
+public protocol DeletingDeviceSource: DeviceSource {
+    func deleteFile(_ name: String) async throws
+}
+
+extension DeviceClient: DeletingDeviceSource {}
+
 public struct SyncOptions: Sendable {
     public var delayBetweenDownloadsMs: Int = 0
     public var inGuitar = InGuitarRule()
@@ -57,6 +64,62 @@ public actor Store {
     }
 
     // MARK: Pickup edits
+
+    /// Hide, archive or restore pickups. Captures and raw files are untouched.
+    public func setStatus(_ status: PickupStatus, for ids: [String]) throws {
+        var db = try loadPickups()
+        let set = Set(ids)
+        guard db.pickups.contains(where: { set.contains($0.id) }) else { return }
+        try snapshot(reason: "before marking \(ids.count) pickup(s) \(status.rawValue)")
+        let now = ISO.now()
+        for i in db.pickups.indices where set.contains(db.pickups[i].id) {
+            db.pickups[i].status = status == .active ? nil : status
+            db.pickups[i].updatedAt = now
+        }
+        try savePickups(db)
+    }
+
+    /// True when the device file `name` of `size` bytes has a byte-identical copy in the raw folder.
+    public func hasVerifiedBackup(_ name: String, size: Int) -> Bool {
+        guard let db = try? loadCaptures(), let entry = db.index[name], entry.size == size,
+              let cap = db.captures.first(where: { $0.id == entry.captureId }) else { return false }
+        let url = paths.rawFile(cap.rawPath)
+        guard let data = try? Data(contentsOf: url), data.count == size else { return false }
+        return Sync.sha256(data) == cap.sha256
+    }
+
+    /// Deletes files from the device, one at a time, but only those with a verified local backup.
+    /// Re-lists the device afterwards to confirm each file is gone. Local records are not changed.
+    public func deleteFromDevice(_ files: [DeviceFile], device: any DeletingDeviceSource) async -> [DeviceDeleteResult] {
+        var out: [DeviceDeleteResult] = []
+        for f in files {
+            guard hasVerifiedBackup(f.name, size: f.size) else {
+                out.append(.init(name: f.name, ok: false, message: "Skipped: no verified local backup. Sync first."))
+                continue
+            }
+            do {
+                try await device.deleteFile(f.name)
+                out.append(.init(name: f.name, ok: true, message: "Deleted"))
+            } catch {
+                out.append(.init(name: f.name, ok: false, message: error.localizedDescription))
+            }
+            try? await Task.sleep(for: .milliseconds(400)) // the ESP32 handles one connection at a time
+        }
+        if let still = try? await device.list() {
+            let names = Set(still.map(\.name))
+            for i in out.indices where out[i].ok && names.contains(out[i].name) {
+                out[i].ok = false
+                out[i].message = "The device still lists this file"
+            }
+        }
+        let ok = out.filter(\.ok).map(\.name)
+        let failed = out.filter { !$0.ok }.map { "\($0.name): \($0.message)" }
+        try? appendSyncLog(SyncLogEntry(at: ISO.now(), ok: failed.isEmpty,
+                                        message: "Deleted \(ok.count) file\(ok.count == 1 ? "" : "s") from device" + (failed.isEmpty ? "" : ", \(failed.count) failed"),
+                                        listed: 0, downloaded: [], newCaptures: [], unchanged: 0,
+                                        errors: failed, offline: nil, deleted: ok))
+        return out
+    }
 
     public func updatePickup(_ p: Pickup) throws {
         var db = try loadPickups()

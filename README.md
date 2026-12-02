@@ -9,7 +9,9 @@ branded PDF report you can ship with a build.
 
 ## Features
 
-- **Sync, read-only.** Only files that are new or changed are downloaded. Same-name re-measurements are kept as new versions, never overwritten.
+- **Sync.** Only files that are new or changed are downloaded. Same-name re-measurements are kept as new versions, never overwritten.
+- **Device Files.** See what's on the analyser, whether each file has a verified local backup, and delete files from the device once they're safely copied.
+- **Hide and archive.** Take pickups out of the library without losing anything; bring them back from the Hidden & Archived page.
 - **Library.** A card per pickup with a mini frequency response, Tone DNA radar and key figures.
   - Filter by bench or in-guitar, pickup type, position, magnet and wire gauge.
   - Query bar for metric ranges, e.g. `humbucker L>5 R<9k fres:2k-3k bright>=50 alnico`.
@@ -25,17 +27,18 @@ branded PDF report you can ship with a build.
   - **Sound Target:** rank pickups against DNA sliders.
   - **Load Simulator:** an RLC model with cable, pots, tone cap and amp input.
   - **Neck/Bridge Pairing:** suggests matched pairs.
-- **Reports.** 1–3 pickups, exported as an A4 or US Letter PDF. Includes a cover, a page per pickup, a comparison, an "in a typical guitar" model and a glossary. Company name, logo, footer and sign-off are set in Settings.
+- **Reports.** 1–3 pickups, exported as an A4 or US Letter PDF. Includes a cover, a page per pickup, a comparison, an "in a typical guitar" model and a glossary. Company name, logo, footer and sign-off are set in Settings. Every export gets its own date-and-time-stamped file.
 - **Estimated Tone DNA.** When the analyser leaves the Tone DNA ratings blank, they are estimated from the measured response and clearly marked "est.".
 
 ## Device safety
 
-Pickup Lab never changes anything on the analyser. The device client is GET-only, and an allow-list limits it to two requests:
+Syncing only reads from the analyser. The device client is limited to three requests:
 
 - `GET /serverFiles`: the file list
 - `GET /<name>.txt`: a single capture file
+- `POST /delete` with one file name: used only from the Device Files page, after you confirm, and only for files whose local copy has been checked byte for byte against the capture's hash. The device is re-listed afterwards to confirm the file has gone.
 
-Any other request is refused in code, which covers the device's delete, reset, upgrade, OTA and date-sync pages.
+Any other request is refused in code, which covers the device's reset, upgrade, OTA and date-sync pages.
 
 The analyser's web login is checked only in the browser, so Pickup Lab sends no credentials.
 

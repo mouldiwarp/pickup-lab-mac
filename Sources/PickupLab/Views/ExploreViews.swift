@@ -456,9 +456,11 @@ struct SyncLogView: View {
                             .foregroundStyle(e.ok ? .primary : e.offline == true ? Color.secondary : Color.orange)
                     }
                     TableColumn("Listed") { e in Text("\(e.listed)").monospacedDigit() }.width(60)
-                    TableColumn("Downloaded") { e in Text("\(e.downloaded)").monospacedDigit() }.width(80)
-                    TableColumn("New captures") { e in
-                        Text(e.newCaptures.compactMap { model.library.capture($0)?.fileName }.joined(separator: ", ")).lineLimit(1)
+                    TableColumn("Downloaded") { e in Text("\(e.downloaded.count)").monospacedDigit() }.width(80)
+                    TableColumn("Files") { e in
+                        let text = e.deleted.map { "Deleted: " + $0.joined(separator: ", ") }
+                            ?? e.newCaptures.compactMap { model.library.capture($0)?.fileName }.joined(separator: ", ")
+                        Text(text).lineLimit(1).help(text)
                     }
                     TableColumn("Errors") { e in Text(e.errors.joined(separator: "; ")).foregroundStyle(.orange).lineLimit(1) }
                 }

@@ -5,7 +5,7 @@ import SwiftUI
 import UserNotifications
 
 enum Section: String, CaseIterable, Identifiable, Hashable {
-    case library, compare, toneMap, similar, soundTarget, loadSim, pairing, reports, syncLog
+    case library, compare, toneMap, similar, soundTarget, loadSim, pairing, reports, syncLog, hidden, deviceFiles
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -18,6 +18,8 @@ enum Section: String, CaseIterable, Identifiable, Hashable {
         case .pairing: "Neck / Bridge Pairing"
         case .reports: "Reports"
         case .syncLog: "Sync Log"
+        case .hidden: "Hidden & Archived"
+        case .deviceFiles: "Device Files"
         }
     }
     var icon: String {
@@ -31,6 +33,8 @@ enum Section: String, CaseIterable, Identifiable, Hashable {
         case .pairing: "link"
         case .reports: "doc.richtext"
         case .syncLog: "clock.arrow.circlepath"
+        case .hidden: "eye.slash"
+        case .deviceFiles: "externaldrive.badge.minus"
         }
     }
 }
@@ -168,6 +172,69 @@ final class AppModel {
         if selectedPickup == source { selectedPickup = target }
     }
 
+    // MARK: hide / archive
+
+    func setStatus(_ status: PickupStatus, _ ids: [String]) async {
+        guard !ids.isEmpty else { return }
+        do {
+            try await store.setStatus(status, for: ids)
+            if status != .active {
+                compareIds.removeAll { ids.contains($0) }
+                reportIds.removeAll { ids.contains($0) }
+                if let s = selectedPickup, ids.contains(s), section == .library { selectedPickup = nil }
+            }
+            await reload()
+            let n = ids.count == 1 ? (library.view(ids[0])?.name ?? "1 pickup") : "\(ids.count) pickups"
+            toast = status == .active ? "Restored \(n) to the library" : "\(status.label): \(n)"
+        } catch { toast = error.localizedDescription }
+    }
+
+    // MARK: device files
+
+    var deviceFiles: [DeviceFile] = []
+    var deviceFilesError: String?
+    var deviceBusy = false
+    var deviceIndex: [String: IndexEntry] = [:]
+    var verifiedBackups: Set<String> = []
+
+    func refreshDeviceFiles() async {
+        guard deviceConfigured else { deviceFilesError = "Set the device address in Settings > Device"; return }
+        deviceBusy = true
+        defer { deviceBusy = false }
+        do {
+            let files = try await DeviceClient(config: config).list()
+            deviceFiles = files.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            deviceFilesError = nil
+        } catch {
+            deviceFilesError = error.localizedDescription
+        }
+        await refreshBackupStatus()
+    }
+
+    func refreshBackupStatus() async {
+        deviceIndex = (try? await store.loadCaptures().index) ?? [:]
+        var ok: Set<String> = []
+        for f in deviceFiles where await store.hasVerifiedBackup(f.name, size: f.size) { ok.insert(f.name) }
+        verifiedBackups = ok
+    }
+
+    /// Deletes the given files from the Tonefinder (only those with a verified local backup).
+    func deleteFromDevice(_ files: [DeviceFile], thenMark status: PickupStatus?) async -> [DeviceDeleteResult] {
+        deviceBusy = true
+        let results = await store.deleteFromDevice(files, device: DeviceClient(config: config))
+        deviceBusy = false
+        if let status {
+            let deleted = Set(results.filter(\.ok).map(\.name))
+            let ids = Set(files.filter { deleted.contains($0.name) }.compactMap { library.viewForDeviceFile($0.name, index: deviceIndex)?.id })
+            if !ids.isEmpty { await setStatus(status, Array(ids)) }
+        }
+        await reload()
+        await refreshDeviceFiles()
+        let ok = results.filter(\.ok).count, bad = results.count - ok
+        toast = "Deleted \(ok) file\(ok == 1 ? "" : "s") from the device" + (bad > 0 ? ", \(bad) not deleted" : "")
+        return results
+    }
+
     func split(_ captureId: String) async {
         do {
             if let id = try await store.splitCapture(captureId) { await reload(); toast = "Split into new pickup \(id)" }
@@ -231,6 +298,17 @@ final class AppModel {
     }
 
     // MARK: branding
+
+    /// Cached so the window background isn't re-read from disk on every redraw.
+    @ObservationIgnored private var bgCache: (path: String, image: NSImage?)?
+    var backgroundImage: NSImage? {
+        let p = config.backgroundImagePath
+        guard !p.isEmpty else { return nil }
+        if let c = bgCache, c.path == p { return c.image }
+        let img = NSImage(contentsOf: DataPaths.resolve(p))
+        bgCache = (p, img)
+        return img
+    }
 
     var logo: NSImage? {
         guard !config.logoPath.isEmpty else { return nil }

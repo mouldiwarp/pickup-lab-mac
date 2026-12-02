@@ -23,11 +23,13 @@ public enum DeviceError: Error, LocalizedError, Equatable {
     }
 }
 
-/// Read-only Tonefinder client.
+/// Tonefinder client.
 ///
 /// The device's web UI also exposes firmware upgrade, delete, reset and clock-sync endpoints.
-/// This client can ONLY issue GET requests for the file listing and for individual `.txt`
-/// captures. Every other path is refused before any network traffic happens.
+/// This client issues GET requests only for the file listing and for individual `.txt` captures.
+/// The single write it can make is deleting one named `.txt` capture (`deleteFile`), which the app
+/// only calls after the user confirms and a verified local backup exists. Upgrade, reset, OTA and
+/// clock sync are never called; any other path is refused before any network traffic happens.
 ///
 /// It speaks HTTP/1.0 over a raw TCP connection (Network.framework) rather than URLSession,
 /// because capture names may contain '#'. URL APIs treat '#' as a fragment or encode it as
@@ -62,6 +64,29 @@ public struct DeviceClient: Sendable {
         if let i = h.firstIndex(of: "/") { h = String(h[..<i]) }
         if let i = h.lastIndex(of: ":"), !h.contains("]"), h.filter({ $0 == ":" }).count == 1 { h = String(h[..<i]) }
         return h
+    }
+
+    /// The device's delete form: `<form method='POST' action='/delete'><input name='delete'>`.
+    public static let deletePath = "/delete"
+
+    /// Deletes one capture file on the device. `name` must be a bare `.txt` file name.
+    /// Returns once the device has answered; callers should re-list to confirm it is gone.
+    public func deleteFile(_ name: String) async throws {
+        try Self.assertAllowed("/" + name) // same shape rules as a capture download
+        guard !host.isEmpty, let nwPort = NWEndpoint.Port(rawValue: UInt16(clamping: port)) else { throw DeviceError.noHost }
+        let body = "delete=" + Self.formEncode(name)
+        let request = "POST \(Self.deletePath) HTTP/1.0\r\nHost: \(host)\r\nUser-Agent: PickupLab\r\n"
+            + "Content-Type: application/x-www-form-urlencoded\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n" + body
+        let raw = try await RawHTTP.exchange(host: host, port: nwPort, request: Data(request.utf8), timeout: downloadTimeout,
+                                             label: "delete \(name)")
+        try RawHTTP.checkStatus(raw, label: "delete \(name)")
+    }
+
+    /// application/x-www-form-urlencoded value encoding.
+    public static func formEncode(_ s: String) -> String {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._*")
+        return s.addingPercentEncoding(withAllowedCharacters: allowed)!.replacingOccurrences(of: "%20", with: "+")
     }
 
     public static func assertAllowed(_ path: String) throws {
@@ -180,6 +205,15 @@ enum RawHTTP {
                 receive()
             }
         }
+    }
+
+    /// Accepts any 2xx or 3xx answer (the device may redirect back to its menu after a delete).
+    static func checkStatus(_ raw: Data, label: String) throws {
+        guard !raw.isEmpty else { return } // some firmwares just close the connection
+        let line = String(decoding: raw.prefix(64), as: UTF8.self).components(separatedBy: "\r\n").first ?? ""
+        let parts = line.split(separator: " ")
+        guard parts.count >= 2, let code = Int(parts[1]) else { throw DeviceError.badResponse(label) }
+        guard (200..<400).contains(code) else { throw DeviceError.http(code, label) }
     }
 
     static func parseResponse(_ raw: Data, label: String) throws -> Data {

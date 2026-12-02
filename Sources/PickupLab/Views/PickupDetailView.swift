@@ -48,6 +48,11 @@ struct PickupDetailView: View {
                 Button { model.section = .similar; SimilarView.pending = view.id } label: {
                     Label("Find similar", systemImage: "point.3.connected.trianglepath.dotted")
                 }
+                Menu {
+                    PickupStatusMenu(view: view)
+                } label: {
+                    Label(view.pickup.isVisible ? "Hide or archive" : view.pickup.effectiveStatus.label, systemImage: "eye.slash")
+                }
             }
         }
     }

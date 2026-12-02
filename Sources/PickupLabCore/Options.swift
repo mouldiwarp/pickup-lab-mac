@@ -127,6 +127,11 @@ public enum Options {
                 out.append(ResolvedField(id: f.id, label: f.label, value: "", source: .none))
             }
         }
+        // On humbuckers the Tonefinder reads polarity on the slug (screw) coil, so say so.
+        let type = out.first { $0.id == "pickupType" }?.value.lowercased() ?? ""
+        if type.contains("humbucker"), let i = out.firstIndex(where: { $0.id == "polarity" }) {
+            out[i].label = "Polarity (slug coil)"
+        }
         return out
     }
 }

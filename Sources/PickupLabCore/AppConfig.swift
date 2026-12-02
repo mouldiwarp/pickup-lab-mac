@@ -37,6 +37,13 @@ public struct AppConfig: Codable, Sendable, Hashable {
     public var paper: Paper = .a4
     public var openPdfAfterExport: Bool = true
 
+    // Appearance
+    /// Photo shown faintly behind the app (PNG/JPEG); empty = plain dark atmosphere.
+    public var backgroundImagePath: String = ""
+    /// 0…1 strength of the background photo.
+    public var backgroundOpacity: Double = 0.3
+    public var showBackground: Bool = true
+
     // Load model defaults (Load Simulator and report "In a typical guitar")
     public var load = LoadParams.standard
 
@@ -83,6 +90,9 @@ public struct AppConfig: Codable, Sendable, Hashable {
         paper = v(.paper, d.paper)
         openPdfAfterExport = v(.openPdfAfterExport, d.openPdfAfterExport)
         load = v(.load, d.load)
+        backgroundImagePath = v(.backgroundImagePath, d.backgroundImagePath)
+        backgroundOpacity = v(.backgroundOpacity, d.backgroundOpacity)
+        showBackground = v(.showBackground, d.showBackground)
     }
 }
 

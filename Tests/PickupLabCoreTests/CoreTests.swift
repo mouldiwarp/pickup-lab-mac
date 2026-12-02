@@ -274,3 +274,90 @@ final class FakeDevice: DeviceSource, @unchecked Sendable {
         #expect(partial.deviceHost == "1.2.3.4" && partial.autoSyncMinutes == 10)
     }
 }
+
+/// Device double that can delete.
+final class FakeDeletingDevice: DeletingDeviceSource, @unchecked Sendable {
+    let inner: FakeDevice
+    var deleted: [String] = []
+    init(_ inner: FakeDevice) { self.inner = inner }
+    func list() async throws -> [DeviceFile] { try await inner.list() }
+    func download(_ name: String) async throws -> Data { try await inner.download(name) }
+    func deleteFile(_ name: String) async throws {
+        deleted.append(name)
+        inner.files[name] = nil
+    }
+}
+
+@Suite struct HousekeepingTests {
+    @Test func formEncodingOfHashNames() {
+        #expect(DeviceClient.formEncode("GIBSON_BURST2_#1.txt") == "GIBSON_BURST2_%231.txt")
+        #expect(DeviceClient.formEncode("SEYMOUR - JB.txt") == "SEYMOUR+-+JB.txt")
+    }
+
+    @Test func deleteOnlyWithVerifiedBackup() async throws {
+        let root = tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = Store(paths: DataPaths(root: root))
+        let base = FakeDevice(["G_PAF.txt": try fixture("G_PAF.txt"), "PAF_BRIDGE.txt": try fixture("PAF_BRIDGE.txt")])
+        _ = await store.sync(from: base)
+        // A file that appears after the sync has no local copy.
+        base.files["SEYMOUR_-_JB.txt"] = try fixture("SEYMOUR_-_JB.txt")
+        let dev = FakeDeletingDevice(base)
+        let listing = try await dev.list()
+
+        let results = await store.deleteFromDevice(listing, device: dev)
+        #expect(dev.deleted.sorted() == ["G_PAF.txt", "PAF_BRIDGE.txt"])
+        #expect(results.first { $0.name == "SEYMOUR_-_JB.txt" }?.ok == false)
+        #expect(results.filter(\.ok).count == 2)
+        // Local data untouched.
+        #expect(try await store.loadCaptures().captures.count == 2)
+        #expect(try await store.loadSyncLog().first?.deleted?.sorted() == ["G_PAF.txt", "PAF_BRIDGE.txt"])
+
+        // A corrupted local copy blocks deletion too.
+        _ = await store.sync(from: base)
+        let caps = try await store.loadCaptures()
+        let jb = try #require(caps.captures.first { $0.fileName == "SEYMOUR_-_JB.txt" })
+        try Data("tampered".utf8).write(to: DataPaths(root: root).rawFile(jb.rawPath))
+        let r2 = await store.deleteFromDevice(try await dev.list(), device: dev)
+        #expect(r2.first?.ok == false)
+        #expect(!dev.deleted.contains("SEYMOUR_-_JB.txt"))
+    }
+
+    @Test func hideArchiveRestore() async throws {
+        let root = tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = Store(paths: DataPaths(root: root))
+        _ = await store.sync(from: FakeDevice(["G_PAF.txt": try fixture("G_PAF.txt"), "SEYMOUR_-_JB.txt": try fixture("SEYMOUR_-_JB.txt")]))
+        func lib() async throws -> Library {
+            Library(captures: try await store.loadCaptures().captures, pickups: try await store.loadPickups().pickups,
+                    options: Options.defaults, syncLog: [])
+        }
+        let id = try #require(try await lib().views.first { $0.name.contains("SEYMOUR") }?.id)
+        try await store.setStatus(.hidden, for: [id])
+        var l = try await lib()
+        #expect(l.views.count == 1 && l.allViews.count == 2)
+        #expect(l.view(id)?.pickup.effectiveStatus == .hidden)
+        try await store.setStatus(.archived, for: [id])
+        #expect(try await lib().view(id)?.pickup.effectiveStatus == .archived)
+        try await store.setStatus(.active, for: [id])
+        l = try await lib()
+        #expect(l.views.count == 2)
+        #expect(try await store.loadPickups().pickups.first { $0.id == id }?.status == nil)
+    }
+
+    @Test func humbuckerPolarityIsSlugCoil() {
+        let hb = Options.resolve(Options.defaults, device: ["pickup_class": "HUMBUCKER", "polarity": "NORTH"], overrides: [:])
+        #expect(hb.first { $0.id == "polarity" }?.label == "Polarity (slug coil)")
+        let sc = Options.resolve(Options.defaults, device: ["pickup_class": "P90", "polarity": "NORTH"], overrides: [:])
+        #expect(sc.first { $0.id == "polarity" }?.label == "Polarity")
+    }
+
+    @Test func reportNamesIncludeTime() {
+        var s = ReportSpec(pickupIds: [])
+        s.title = "Pickup report"
+        s.createdAt = "2026-12-02T15:30:10.000Z"
+        #expect(s.fileSlug.hasPrefix("2026-12-02_"))
+        #expect(s.fileSlug.hasSuffix("_pickup-report"))
+        #expect(s.fileSlug.count == "2026-12-02_1530_pickup-report".count)
+    }
+}

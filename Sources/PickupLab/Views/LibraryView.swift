@@ -50,6 +50,7 @@ struct LibraryView: View {
                             ForEach(filtered) { v in
                                 PickupCard(view: v)
                                     .onTapGesture { model.selectedPickup = v.id }
+                                    .contextMenu { PickupStatusMenu(view: v) }
                             }
                         }
                         .padding()

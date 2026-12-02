@@ -177,6 +177,24 @@ struct ReportSettings: View {
                 TextField("Footer text", text: $c.reportFooter)
                 TextField("Sign-off line", text: $c.reportSignOff, prompt: Text("e.g. Measured and voiced by …"))
             }
+            SwiftUI.Section("Window background") {
+                Toggle("Show background", isOn: $c.showBackground)
+                LabeledContent("Photo") {
+                    HStack {
+                        TextField("", text: $c.backgroundImagePath, prompt: Text("Optional PNG or JPEG")).textFieldStyle(.roundedBorder)
+                        Button("Choose…") {
+                            let p = NSOpenPanel()
+                            p.allowedContentTypes = [.png, .jpeg, .heic, .tiff]
+                            if p.runModal() == .OK, let u = p.url { $c.backgroundImagePath.wrappedValue = (u.path as NSString).abbreviatingWithTildeInPath }
+                        }
+                    }
+                }
+                .disabled(!c.showBackground)
+                LabeledContent("Photo strength \(Int(c.backgroundOpacity * 100))%") {
+                    Slider(value: $c.backgroundOpacity, in: 0...0.8)
+                }
+                .disabled(!c.showBackground || c.backgroundImagePath.isEmpty)
+            }
             SwiftUI.Section("Output") {
                 Picker("Paper", selection: $c.paper) { ForEach(AppConfig.Paper.allCases) { Text($0.label).tag($0) } }
                 Toggle("Open the PDF after export", isOn: $c.openPdfAfterExport)

@@ -100,7 +100,12 @@ struct ReportsView: View {
         s.pickupIds = views.map(\.id)
         s.createdAt = ISO.now()
         let doc = ReportDocument(spec: s, views: views, config: model.config, logo: model.logo)
-        let name = s.fileSlug + ".pdf"
+        // Never overwrite an earlier report: add -2, -3… if the name is taken.
+        var name = s.fileSlug + ".pdf"
+        var n = 2
+        while FileManager.default.fileExists(atPath: model.paths.reports.appending(path: name).path) {
+            name = s.fileSlug + "-\(n).pdf"; n += 1
+        }
         let url = model.paths.reports.appending(path: name)
         do {
             try FileManager.default.createDirectory(at: model.paths.reports, withIntermediateDirectories: true)

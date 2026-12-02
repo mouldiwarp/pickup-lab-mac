@@ -215,6 +215,17 @@ public struct Pickup: Codable, Sendable, Identifiable, Hashable {
     public var tags: [String]
     public var createdAt: String
     public var updatedAt: String
+    /// nil / "active" = shown everywhere; "hidden" or "archived" = only on the Hidden & Archived page.
+    public var status: PickupStatus? = nil
+
+    public var effectiveStatus: PickupStatus { status ?? .active }
+    public var isVisible: Bool { effectiveStatus == .active }
+}
+
+public enum PickupStatus: String, Codable, Sendable, CaseIterable, Identifiable {
+    case active, hidden, archived
+    public var id: String { rawValue }
+    public var label: String { rawValue.capitalized }
 }
 
 // MARK: - Dropdown options
@@ -249,6 +260,13 @@ public struct OptionsConfig: Codable, Sendable, Hashable {
 
 // MARK: - Databases
 
+/// Result of deleting one file from the device.
+public struct DeviceDeleteResult: Sendable, Hashable {
+    public var name: String
+    public var ok: Bool
+    public var message: String
+}
+
 public struct SyncLogEntry: Codable, Sendable, Hashable, Identifiable {
     public var at: String
     public var ok: Bool
@@ -259,6 +277,8 @@ public struct SyncLogEntry: Codable, Sendable, Hashable, Identifiable {
     public var unchanged: Int
     public var errors: [String]
     public var offline: Bool?
+    /// Files deleted from the device by the Device Files page.
+    public var deleted: [String]? = nil
     public var id: String { at + message }
 }
 
@@ -322,7 +342,9 @@ public struct ReportSpec: Codable, Sendable, Hashable, Identifiable {
     public var fileSlug: String {
         var t = title.lowercased().replacingOccurrences(of: "[^a-z0-9]+", with: "-", options: .regularExpression)
         t = t.trimmingCharacters(in: CharacterSet(charactersIn: "-"))
-        return "\(createdAt.prefix(10))_\(t.isEmpty ? "report" : String(t.prefix(60)))"
+        // Date and time (local) so every export gets its own file.
+        let stamp = ISO.date(createdAt).map { ISO.fileStamp($0) } ?? String(createdAt.prefix(10))
+        return "\(stamp)_\(t.isEmpty ? "report" : String(t.prefix(60)))"
     }
 }
 
@@ -333,6 +355,15 @@ public enum ISO {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return f.string(from: Date())
+    }
+
+    /// "2026-12-02_1530" in local time, for file names.
+    public static func fileStamp(_ d: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = .current
+        f.dateFormat = "yyyy-MM-dd_HHmm"
+        return f.string(from: d)
     }
 
     /// Parses both "2026-12-02T14:17:28.914Z" and the device's local "2026-12-01T21:13:05".

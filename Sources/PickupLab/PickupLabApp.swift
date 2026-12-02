@@ -56,10 +56,11 @@ struct RootView: View {
         NavigationSplitView {
             List(selection: $model.section) {
                 SwiftUI.Section("Pickups") {
-                    ForEach([Section.library, .compare, .reports]) { s in
+                    ForEach([Section.library, .compare, .reports, .hidden]) { s in
                         // .tag must be the outermost modifier or List selection ignores the row.
                         Label(s.title, systemImage: s.icon)
-                            .badge(s == .compare ? model.compareIds.count : s == .reports ? model.reportIds.count : 0)
+                            .badge(s == .compare ? model.compareIds.count : s == .reports ? model.reportIds.count
+                                   : s == .hidden ? model.library.allViews.count - model.library.views.count : 0)
                             .tag(s)
                     }
                 }
@@ -69,12 +70,17 @@ struct RootView: View {
                     }
                 }
                 SwiftUI.Section("Device") {
+                    Label(Section.deviceFiles.title, systemImage: Section.deviceFiles.icon).tag(Section.deviceFiles)
                     Label(Section.syncLog.title, systemImage: Section.syncLog.icon).tag(Section.syncLog)
                 }
             }
             .navigationSplitViewColumnWidth(min: 190, ideal: 210)
             .safeAreaInset(edge: .bottom) { SyncStatusPanel().padding(10) }
         } detail: {
+            ZStack {
+            if model.config.showBackground {
+                AtmosphereBackground(image: model.backgroundImage, opacity: model.config.backgroundOpacity)
+            }
             Group {
                 if let err = model.loadError {
                     EmptyHint(title: "Data folder problem", message: err, icon: "exclamationmark.triangle")
@@ -89,8 +95,13 @@ struct RootView: View {
                     case .pairing: PairingView()
                     case .reports: ReportsView()
                     case .syncLog: SyncLogView()
+                    case .hidden: HiddenArchivedView()
+                    case .deviceFiles: DeviceFilesView()
                     }
                 }
+            }
+            // Let the atmosphere show through lists, forms and tables.
+            .scrollContentBackground(model.config.showBackground ? .hidden : .automatic)
             }
         }
         .tint(Theme.gold)

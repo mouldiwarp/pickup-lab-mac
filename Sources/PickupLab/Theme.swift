@@ -158,3 +158,50 @@ extension NumberField {
                   range: Double(range.lowerBound)...Double(range.upperBound), step: Double(step), unit: unit, zeroNote: zeroNote, width: width)
     }
 }
+
+/// Window backdrop: a faint photo, two slowly drifting amber glows and a dark vignette.
+struct AtmosphereBackground: View {
+    var image: NSImage?
+    var opacity: Double
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
+    @State private var drift = false
+
+    var body: some View {
+        GeometryReader { g in
+            let w = g.size.width, h = g.size.height
+            ZStack {
+                (scheme == .dark ? Theme.obsidian : Color(nsColor: .windowBackgroundColor))
+                if let image {
+                    Image(nsImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: w, height: h)
+                        .clipped()
+                        .opacity(scheme == .dark ? opacity : opacity * 0.45)
+                }
+                Circle().fill(Theme.gold.opacity(0.10))
+                    .frame(width: 640, height: 640).blur(radius: 140)
+                    .position(x: w * 0.3, y: 40)
+                    .offset(x: drift ? w * 0.03 : 0, y: drift ? -h * 0.02 : 0)
+                    .scaleEffect(drift ? 1.05 : 1)
+                Circle().fill(Theme.gold.opacity(0.08))
+                    .frame(width: 500, height: 500).blur(radius: 120)
+                    .position(x: w * 0.85, y: h * 0.25)
+                    .offset(x: drift ? -w * 0.04 : 0, y: drift ? h * 0.03 : 0)
+                if scheme == .dark {
+                    RadialGradient(colors: [.clear, Theme.obsidian], center: .center,
+                                   startRadius: min(w, h) * 0.35, endRadius: max(w, h) * 0.75)
+                }
+            }
+            .frame(width: w, height: h)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 26).repeatForever(autoreverses: true)) { drift = true }
+        }
+    }
+}

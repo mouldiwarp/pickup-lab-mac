@@ -29,7 +29,10 @@ public struct Library: Sendable {
     public var syncLog: [SyncLogEntry]
     public var model: DnaModel
     public var dna: [String: EffectiveDna] // by capture id
+    /// Active pickups only: what the library, compare, explore tools and reports use.
     public var views: [PickupView]
+    /// Every pickup with captures, including hidden and archived ones.
+    public var allViews: [PickupView]
     public var suggestions: [GroupSuggestion]
 
     public static let empty = Library(captures: [], pickups: [], options: Options.defaults, syncLog: [])
@@ -43,7 +46,8 @@ public struct Library: Sendable {
         var d: [String: EffectiveDna] = [:]
         for c in captures { d[c.id] = model.effective(c) }
         dna = d
-        suggestions = Grouping.suggest(pickups, captures)
+        let visibleIds = Set(pickups.filter(\.isVisible).map(\.id))
+        suggestions = Grouping.suggest(pickups, captures).filter { visibleIds.contains($0.a) && visibleIds.contains($0.b) }
 
         let byId = Dictionary(captures.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var out: [PickupView] = []
@@ -60,7 +64,8 @@ public struct Library: Sendable {
             out.append(PickupView(pickup: p, captures: caps, primary: primary, bench: bench, inGuitar: ig, fields: fields,
                                   dna: e?.dna ?? .zero, dnaSource: e?.source ?? .estimated))
         }
-        views = out.sorted { Library.newer($0.primary, $1.primary) }
+        allViews = out.sorted { Library.newer($0.primary, $1.primary) }
+        views = allViews.filter { $0.pickup.isVisible }
     }
 
     static func newer(_ a: Capture, _ b: Capture) -> Bool {
@@ -69,9 +74,14 @@ public struct Library: Sendable {
     }
 
     public var lastSync: SyncLogEntry? { syncLog.first }
-    public func view(_ id: String) -> PickupView? { views.first { $0.id == id } }
+    public func view(_ id: String) -> PickupView? { allViews.first { $0.id == id } }
+    /// The pickup that holds the latest capture of a device file name, if any.
+    public func viewForDeviceFile(_ name: String, index: [String: IndexEntry]) -> PickupView? {
+        if let id = index[name]?.captureId, let v = viewForCapture(id) { return v }
+        return allViews.first { v in v.captures.contains { $0.name + ".txt" == name || $0.fileName == name } }
+    }
     public func capture(_ id: String) -> Capture? { captures.first { $0.id == id } }
-    public func viewForCapture(_ id: String) -> PickupView? { views.first { v in v.captures.contains { $0.id == id } } }
+    public func viewForCapture(_ id: String) -> PickupView? { allViews.first { v in v.captures.contains { $0.id == id } } }
     public var dnaById: [String: ToneDna] { dna.mapValues(\.dna) }
 
     /// Distinct values present for a field, for filter menus.
