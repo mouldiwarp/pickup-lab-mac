@@ -1,0 +1,210 @@
+# User guide
+
+- [Library](#library)
+- [Pickup details](#pickup-details)
+- [Bulk Edit](#bulk-edit)
+- [Compare](#compare)
+- [Reports](#reports)
+- [Hide, archive and delete](#hide-archive-and-delete)
+- [Explore tools](#explore-tools)
+- [Device pages](#device-pages)
+- [Captures, pickups and in-guitar tests](#captures-pickups-and-in-guitar-tests)
+- [Tone DNA](#tone-dna)
+
+## Library
+
+![Library](images/library.png)
+
+One card per pickup. Each card shows:
+
+- the name, type, position and magnet
+- a mini frequency response. **Solid** is the loaded curve, **dashed** is unloaded.
+- a mini Tone DNA radar. **Solid** means the analyser supplied the ratings; **dashed** (with an **est. DNA** badge) means Pickup Lab estimated them. See [Tone DNA](#tone-dna).
+- DC resistance (R), inductance (L) and loaded resonance (or in-guitar resonance)
+- the capture date, and **Compare** / **Report** buttons that add the pickup to those pages
+
+In-guitar pickups have an amber **IN GUITAR** badge, and pickups with only in-guitar captures get an amber outline.
+
+Click a card to open the [pickup details](#pickup-details). Right-click a card to hide or archive it.
+
+### Filters
+
+The bar under the search box filters by **All / Bench / In guitar**, pickup type, position, magnet and wire gauge. The count on the right shows how many pickups match.
+
+### Search and queries
+
+Type plain words to match names, construction details, tags, notes and capture comments. Add comparisons to filter on measurements. All terms must match.
+
+```
+humbucker L>5 R<9k fres:2k-3k bright>=50 alnico
+```
+
+| Field | Meaning | Unit |
+| --- | --- | --- |
+| `L` | Inductance | H |
+| `R` | DC resistance at 20 °C | Ω |
+| `C` | Self capacitance | pF |
+| `fres`, `f`, `lrf` | Loaded resonant frequency | Hz |
+| `f0`, `srf` | Unloaded (self) resonant frequency | Hz |
+| `peak` | Loaded resonant peak | dB |
+| `q` / `q0` / `sq` | Loaded Q / unloaded Q / series Q | |
+| `g`, `gauss` | Magnet strength | G |
+| `bright`, `clarity`, `comp`, `attack`, `body` | Tone DNA axes | 0–100 |
+
+Operators: `>`, `<`, `>=`, `<=`, `=` (within 5%), and `:a-b` for a range. Numbers accept `k` (×1000) and `m` (÷1000), so `R<9k` and `fres:2k-3k` work. Press the **?** button at the right of the search box for a reminder.
+
+### Possibly the same pickup
+
+When two pickups look like the same physical pickup (for example `G_PAF` and `PAF_BRIDGE`, an in-guitar and a bench capture, or two repeat measurements), a banner suggests merging them. Nothing is merged unless you press **Merge**.
+
+## Pickup details
+
+Click a library card to open a pickup. The page shows:
+
+- **Frequency response:** unloaded and loaded curves, plus the in-guitar curve if there is one
+- **Tone DNA** radar
+- **All measurements** with units: DC resistance (measured and at 20 °C), inductance, self capacitance, unloaded and loaded resonance, peak levels, Q values, peak loss under load, temperature and more
+- **Test integrity** chips from the analyser (green when OK, amber for warnings)
+- **Details:** name, status, maker, model, serial, guitar, tags and notes
+- **Construction:** type, position, magnet type and shape, polarity, wire gauge, insulation, turns, winding mode, coil material, cover, baseplate, potting and more. Choices come from the dropdown lists in **Settings → Dropdowns**.
+- **Capture history:** every capture linked to this pickup, including re-measurements
+- A menu to hide, archive or add the pickup to Compare or a report
+
+On humbuckers the polarity field is labelled **Polarity (slug coil)**, since polarity is measured on the slug coil.
+
+### What you can and can't edit
+
+Values measured or supplied by the analyser are shown with a 🔒 lock and **cannot be edited** anywhere in the app. This includes every measurement and any construction field the analyser filled in (for example magnet, polarity or wire gauge). Construction fields the analyser left empty can be filled in from the dropdowns.
+
+## Bulk Edit
+
+![Bulk Edit](images/bulkedit.png)
+
+A table of every pickup's editable details, for tidying up many pickups at once.
+
+- **Edit in place:** click a cell to change it.
+- **Set on N selected:** select rows (⇧-click or ⌘-click), choose a field and a value, then press **Apply**. Locked cells are skipped, and the app tells you how many were skipped.
+- **Unsaved rows** have a gold dot. Nothing is written until you press **Save changes** (⌘S). **Discard** throws away unsaved edits.
+- **Filter** the table with the search box. The **Include hidden & archived** switch adds those pickups.
+
+Device-supplied values are locked here too. The storage layer also refuses any change to them, so they can't be overwritten by mistake. A backup of the database is taken before every save.
+
+## Compare
+
+![Compare](images/compare.png)
+
+Compare up to 6 pickups. Add them with **Add pickup**, or with the **Compare** button on library cards.
+
+- **Curve:** show the loaded (or in-guitar) curves, or the unloaded curves
+- **Normalise at 1 kHz:** shifts every curve to 0 dB at 1 kHz so differences in shape are easier to see
+- **Difference vs first:** plots each pickup as the difference from the first one
+- **Tone DNA:** overlaid radars
+- **Measurements:** a side-by-side table. The highest value in each row is gold and the lowest is teal.
+
+Remove a pickup with the ✕ on its chip, or press **Clear**.
+
+## Reports
+
+![Reports](images/reports.png)
+
+Make a PDF for 1 to 3 pickups, for example to ship with a build.
+
+1. Add pickups with the **Report** button on library cards, or on the Reports page.
+2. Fill in the build details: customer or build name, guitar, serial, and a short voicing note.
+3. Choose the sections to include, then press **Export PDF**.
+
+The PDF contains:
+
+- **Cover:** your logo and company name (from Settings), the build details and date
+- **One page per pickup:** a key-figures table (resonant peak, peak boost and Q for unloaded, loaded and in-guitar, plus DC resistance and inductance), construction details, frequency response and Tone DNA
+- **Comparison** (2–3 pickups): overlaid curves, radar and a measurement table
+- **In a typical guitar:** the pickups modelled with the default guitar circuit from **Settings → Load model**
+- **Glossary** of the measurements, and your sign-off line
+
+Every export gets its own date-and-time-stamped file in the reports folder, so earlier reports are never overwritten. **Previous reports** lists them.
+
+Paper size (A4 or US Letter), logo, company name, footer and sign-off are set in **Settings → Reports**. New installs have no branding.
+
+## Hide, archive and delete
+
+| Action | Where | Effect |
+| --- | --- | --- |
+| **Hide** | Right-click a library card, the pickup page menu, Bulk Edit, Device Files | Removed from the library, Compare, Explore tools and reports. Kept on disk. |
+| **Archive** | Same places | Same as hide, but listed separately, for pickups you've sold or retired |
+| **Unhide / unarchive** | **Hidden & Archived** page | Brings the pickup back |
+| **Delete from library** | **Hidden & Archived** page only | Permanently removes the pickup and its captures from the library |
+
+A later sync never brings back a hidden, archived or deleted pickup.
+
+**Delete from library** is only available for pickups that are already hidden or archived, so nothing is deleted from the main library by accident. Before deleting:
+
+- a confirmation sheet lists exactly what will be removed
+- a backup of the database is taken, so **Settings → Maintenance → Restore** can undo it
+- your raw `.txt` backups are kept unless you tick **Also move the raw backup files to the Trash**
+
+Importing a raw file by hand (**Settings → Maintenance → Import**) restores a deleted capture. Nothing on the analyser is touched.
+
+## Explore tools
+
+### Tone Map
+
+![Tone Map](images/tonemap.png)
+
+Plot any measurement or Tone DNA axis against any other, for example inductance against loaded resonance. Points are coloured by a field of your choice. Triangles are in-guitar captures. Click a point to open the pickup.
+
+### Find Similar
+
+![Find Similar](images/similar.png)
+
+Pick a pickup and see the others ranked by similarity (0–100). The score combines:
+
+- the difference in curve **shape** from 100 Hz to 10 kHz (RMS dB, with level offsets removed)
+- the distance between key measurements
+- the Tone DNA distance, when both have it
+
+Each result shows the curve difference in dB RMS and the measurement distance.
+
+### Sound Target
+
+![Sound Target](images/soundtarget.png)
+
+Describe the sound you want with five sliders (brightness, clarity, compression, attack, body), or start from an existing pickup, and get the library ranked by how close each pickup is.
+
+### Load Simulator
+
+![Load Simulator](images/loadsim.png)
+
+Models each pickup in a guitar circuit using its measured R, L and C, so pickups captured under different loads can be compared fairly. Change the cable, pots, tone cap, amp input, knob positions and treble bleed. See [Load Simulator](load-simulator.md) for the full model.
+
+### Neck / Bridge Pairing
+
+![Neck / Bridge Pairing](images/pairing.png)
+
+Suggests neck and bridge pairs with a score, the output ratio between them and notes on why they match (balanced output, complementary tone).
+
+## Device pages
+
+### Device Files
+
+![Device Files](images/devicefiles.png)
+
+Lists the files currently on the analyser, with their size, whether a verified local backup exists, and which pickup record they belong to. Select files to hide or archive their records, or delete them from the device. See [Device and sync](device-and-sync.md#deleting-files-from-the-analyser).
+
+### Sync Log
+
+One row per sync that found something (new files, changes, deletions or errors), with how many files were listed and downloaded. Checks that find nothing new, or find the device switched off, are not logged, so the list stays useful.
+
+## Captures, pickups and in-guitar tests
+
+- A **capture** is one `.txt` measurement file from the analyser.
+- A **pickup** is the physical pickup. It can have several captures: bench (unloaded and loaded), in-guitar and re-measurements.
+- **In-guitar** captures are measured with the pickup installed. A capture counts as in-guitar if its name starts with `G_` or `G-`, or if the analyser marks it as a guitar test. Both rules can be changed in **Settings → Captures**. In-guitar captures only have a loaded curve, and are always treated as loaded.
+
+## Tone DNA
+
+Tone DNA is the analyser's 0–100 rating of **brightness, clarity, compression, attack and body**. The analyser sometimes leaves these blank. When it does, Pickup Lab estimates them from the measured response:
+
+- If enough captures in your library have analyser ratings, Pickup Lab fits a model to them and uses that (typically within ±5–9 points).
+- Otherwise it uses a fixed formula based on resonance, peak, inductance, resistance, Q and low-mid energy.
+
+Estimated ratings are always marked **est. DNA** and drawn dashed. They never replace ratings from the analyser.

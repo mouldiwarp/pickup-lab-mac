@@ -1,0 +1,57 @@
+# Troubleshooting
+
+## "Device not reachable: macOS is blocking local network access"
+
+macOS needs your permission before an app can talk to devices on your network.
+
+1. Press **Allow network access…** in the sidebar status panel, or go to **Settings → Device → Check / ask macOS**.
+2. If macOS has never asked, it shows the permission prompt: click **Allow**.
+3. If you said no before, macOS won't ask again, so the button opens **System Settings → Privacy & Security → Local Network**. Switch **Pickup Lab** on.
+
+Then press **Sync now**.
+
+## The analyser can't be found
+
+- Check the analyser is switched on and connected to the same Wi-Fi network as your Mac.
+- Check the address in **Settings → Device** matches the IP address shown on the analyser's screen. Routers sometimes hand out a new address; reserving one for the analyser in your router stops that.
+- Press **Test connection**. A working connection shows "Connected: N capture files on the device".
+- If the analyser is slow to answer, raise **List timeout** and **Download timeout**.
+
+Automatic checks that find the analyser switched off are shown in the sidebar but not logged, so leaving it off doesn't fill the Sync Log.
+
+## macOS keeps asking for Documents or Local Network access
+
+macOS remembers these permissions per app signature. Builds that are only signed for your own Mac ("ad-hoc") get a new signature every time, so macOS asks again after each rebuild. Downloaded releases are signed with a Developer ID and don't have this problem. If you build it yourself, sign with a stable identity (see [Building](building.md#signing-and-notarisation)).
+
+## "Pickup Lab can't be opened because Apple cannot check it for malicious software"
+
+Download the app from the [Releases page](https://github.com/mouldiwarp/pickup-lab-mac/releases), which is signed and notarised. Builds made on another Mac without notarisation are blocked by Gatekeeper. You can still open one by Control-clicking it and choosing **Open**, if you trust where it came from.
+
+## The capture count doesn't match the number of files on the analyser
+
+The sidebar's "N captures" is your **library**. The sync result ("0 new, 24 unchanged") is the **analyser**. They differ when:
+
+- you've deleted files from the analyser: the captures stay in your library (often hidden or archived)
+- you've imported files by hand
+- the library holds several versions of a re-measured file
+
+## Tone DNA shows "est."
+
+The analyser left its Tone DNA ratings blank for that capture, so Pickup Lab estimated them from the measured frequency response. Estimates are calibrated against your captures that do have device ratings. The radar is drawn dashed. Estimates never replace device ratings.
+
+## A file from the analyser wasn't downloaded
+
+- Open the **Sync Log** to see the error for that file.
+- Files with the same name and size as one already in the library are skipped on purpose. If you re-measured a pickup and the file came out the exact same size, use a different file name on the analyser.
+
+## A field can't be edited
+
+Measured values, and construction fields the analyser filled in, are locked (shown with a lock) on the pickup page and in Bulk Edit. Only fields the analyser left empty, and your own details, can be edited. To change a device value, change it on the analyser and measure again.
+
+## Something went wrong after a change
+
+Every change takes a backup first. Go to **Settings → Maintenance → Restore…** and choose the backup from just before the change.
+
+## Reporting a problem
+
+Open an issue at <https://github.com/mouldiwarp/pickup-lab-mac/issues>. Include the macOS version, the Pickup Lab version (**Pickup Lab → About**) and what you expected to happen. Don't attach your capture files unless you're happy for them to be public.

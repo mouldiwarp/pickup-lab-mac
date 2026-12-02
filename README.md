@@ -7,6 +7,23 @@ branded PDF report you can ship with a build.
 
 > Pickup Lab is an independent project. It is not affiliated with or endorsed by the makers of the Tonefinder.
 
+## Documentation
+
+Full documentation is in [docs/](docs/README.md):
+
+- [Getting started](docs/getting-started.md): install, connect to the analyser, first sync
+- [User guide](docs/user-guide.md): library, pickup details, Bulk Edit, Compare, reports, explore tools
+- [Load Simulator](docs/load-simulator.md): the guitar circuit model and treble bleed networks
+- [Device and sync](docs/device-and-sync.md): what the app sends to the analyser, and deleting files
+- [Settings](docs/settings.md) · [Data and files](docs/data-and-files.md) · [Troubleshooting](docs/troubleshooting.md)
+- [Building from source](docs/building.md) · [Changelog](CHANGELOG.md)
+
+![Library](docs/images/library.png)
+
+## Download
+
+Download `PickupLab.zip` from the [latest release](https://github.com/mouldiwarp/pickup-lab-mac/releases/latest), unzip it and drag **Pickup Lab** to Applications. It's signed and notarised, and needs macOS 15 or later.
+
 ## Features
 
 - **Sync.** While the app is open it checks the analyser on a timer (default every 10 minutes) and when it launches. Only files that are new or changed are downloaded. Same-name re-measurements are kept as new versions, never overwritten.
@@ -88,7 +105,7 @@ PICKUPLAB_LIVE_HOST=192.168.1.50 PICKUPLAB_LIVE_DATA="~/Documents/Pickup Lab" sw
 | Dropdowns | Edit the construction lists: add, rename, reorder, archive, aliases for device values |
 | Maintenance | Import `.txt` files, rebuild from raw backups, restore a backup |
 
-App settings are stored in `~/Library/Application Support/PickupLab/config.json`. Everything else lives in the data folder.
+App settings are stored in `~/Library/Application Support/PickupLab/config.json`. Everything else lives in the data folder. Set `PICKUPLAB_CONFIG` to use a different settings file.
 
 ## Data layout
 

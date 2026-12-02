@@ -1,0 +1,122 @@
+# Building from source
+
+## Requirements
+
+- macOS 15 or later
+- Xcode 26 (Swift 6.2)
+
+## Build, test and run
+
+```sh
+git clone https://github.com/mouldiwarp/pickup-lab-mac.git
+cd pickup-lab-mac
+swift build            # debug build
+swift test             # unit tests, no analyser needed
+swift run PickupLab    # run without bundling (no app icon or notifications)
+```
+
+To build a proper app bundle:
+
+```sh
+NOTARIZE=0 scripts/build-app.sh
+open "dist/Pickup Lab.app"
+```
+
+`build-app.sh` builds a universal (Apple Silicon + Intel) release, assembles `dist/Pickup Lab.app` with its icon and `Info.plist`, signs it, and zips it as `dist/PickupLab-<version>.zip`.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `VERSION` | latest git tag, else 0.1.0 | `CFBundleShortVersionString` and zip name |
+| `BUILD_NUMBER` | number of commits | `CFBundleVersion` |
+| `BUNDLE_ID` | `io.github.pickuplab.PickupLab` | Bundle identifier |
+| `ICON` | `Resources/AppIcon.png` | 1024 px PNG for the app icon |
+| `SIGN_IDENTITY` | `-` (ad-hoc) | Certificate name or SHA-1 |
+| `NOTARY_PROFILE` | | notarytool keychain profile |
+| `NOTARY_KEY_PATH`, `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID` | | App Store Connect API key, as an alternative to a profile |
+| `NOTARIZE` | 1 | Set to 0 to skip notarisation |
+
+## Signing and notarisation
+
+To share the app with other Macs you need an Apple Developer account and a **Developer ID Application** certificate.
+
+Put your settings in `scripts/local.env`. It's git-ignored, so your name and IDs stay out of the repo, and `build-app.sh` reads it automatically:
+
+```sh
+SIGN_IDENTITY=<certificate name or SHA-1 from `security find-identity -v -p codesigning`>
+
+# either a notarytool keychain profile…
+NOTARY_PROFILE=pickuplab
+# …or an App Store Connect API key
+NOTARY_KEY_PATH=~/path/AuthKey_XXXXXXXXXX.p8
+NOTARY_KEY_ID=XXXXXXXXXX
+NOTARY_ISSUER_ID=<issuer UUID>
+```
+
+To create a keychain profile once:
+
+```sh
+xcrun notarytool store-credentials pickuplab --apple-id <apple-id> --team-id <TEAMID>
+```
+
+With a signing identity set, the app is signed with the hardened runtime and a secure timestamp. With notary credentials too, it's submitted to Apple, and the ticket is stapled to the app before zipping. A stable signature also means macOS remembers the Documents and Local Network permissions between builds.
+
+The app isn't sandboxed, so it can use data folders anywhere. A Mac App Store build would need App Sandbox with `network.client` and `files.user-selected.read-write`, and security-scoped bookmarks for custom folders.
+
+## Publishing a release
+
+```sh
+VERSION=0.1.1 scripts/build-app.sh
+cp dist/PickupLab-0.1.1.zip dist/PickupLab.zip
+git tag v0.1.1 && git push origin v0.1.1
+gh release create v0.1.1 dist/PickupLab-0.1.1.zip dist/PickupLab.zip --title "Pickup Lab 0.1.1" --notes-file notes.md
+```
+
+Attaching a copy named `PickupLab.zip` keeps the link `releases/latest/download/PickupLab.zip` working for every release.
+
+## App icon
+
+The icon is drawn in code:
+
+```sh
+swift scripts/make-icon.swift                  # writes Resources/AppIcon.png (1024 px)
+swift scripts/make-icon.swift preview.png 256  # any size, for previews
+```
+
+## Live tests
+
+Tests against a real analyser or data folder are skipped unless you set these variables. They only read.
+
+```sh
+PICKUPLAB_LIVE_HOST=192.168.1.50 PICKUPLAB_LIVE_DATA="~/Documents/Pickup Lab" swift test --filter Live
+```
+
+## Project layout
+
+```
+Sources/PickupLabCore/        no UI; covered by the tests
+  Parser.swift                capture .txt parser, in-guitar rule
+  DeviceClient.swift          allow-listed HTTP/1.0 client for the analyser
+  Store.swift                 sync, data folder, backups, edits, deletes
+  Models.swift                captures, pickups, reports, construction fields
+  Library.swift               search queries, similarity, pairing
+  Analysis.swift              Tone DNA estimates, load and treble-bleed model
+  Options.swift               dropdown lists and aliases
+  AppConfig.swift             app settings
+Sources/PickupLab/            SwiftUI app
+  PickupLabApp.swift          window, sidebar, sync scheduling
+  Views/                      library, pickup detail, bulk edit, explore, device files, settings
+  Charts/                     frequency response, radar and load charts
+  Report/                     report form and PDF rendering
+Tests/PickupLabCoreTests/     swift-testing suite, with sample captures in Fixtures/
+Resources/                    app icon (AppIcon.png) and entitlements
+scripts/                      build-app.sh, make-icon.swift
+docs/                         user documentation
+```
+
+## Device safety for contributors
+
+The analyser has pages that reset it, upgrade its firmware and change its clock. `DeviceClient` only allows `GET /serverFiles`, `GET /<name>.txt` and `POST /delete`, and refuses anything else. Please keep it that way: a test checks the allow-list.
+
+## Contributing
+
+Issues and pull requests are welcome. Please run `swift test` before opening a pull request, and don't commit real customer captures, device addresses or signing details.

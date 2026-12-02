@@ -1,0 +1,47 @@
+# Getting started
+
+## Requirements
+
+- A Mac running **macOS 15 (Sequoia) or later**, Apple Silicon or Intel
+- A Tonefinder analyser on the same local network as the Mac
+
+## Install
+
+1. Download `PickupLab.zip` from the [latest release](https://github.com/mouldiwarp/pickup-lab-mac/releases/latest).
+2. Double-click it to unzip, then drag **Pickup Lab.app** to your Applications folder.
+3. Open it. Release builds are signed with a Developer ID and notarised by Apple, so macOS opens them without a security warning.
+
+To build it yourself instead, see [Building and contributing](building.md).
+
+## First run
+
+1. Open **Settings** (⌘,) → **Device**.
+2. Enter the analyser's IP address. The Tonefinder shows it on its screen when it joins your Wi-Fi. Leave the port at 80 unless you know otherwise.
+3. Press **Test connection**. You should see the number of files on the device.
+4. Close Settings and press **Sync now** at the bottom of the sidebar.
+
+The first sync downloads every capture on the analyser. After that, only new or changed files are fetched.
+
+By default your data goes to `~/Documents/Pickup Lab`. You can change this in **Settings → Storage** before or after the first sync.
+
+## macOS permissions
+
+macOS asks for two permissions the first time they are needed. Allow both.
+
+| Prompt | Why |
+| --- | --- |
+| **Find devices on your local network** | Needed to reach the analyser. Without it, sync reports that the device is unreachable. |
+| **Access files in your Documents folder** | Only asked if your data folder is inside Documents (the default). |
+
+If you deny Local Network access, macOS will not ask again. Press **Allow network access…** in the sidebar, or go to **Settings → Device → macOS permission**, and Pickup Lab opens the right System Settings page for you. See [Troubleshooting](troubleshooting.md).
+
+## The window
+
+![Sidebar and Library](images/library.png)
+
+- **Pickups:** Library, Bulk Edit, Compare, Reports, Hidden & Archived
+- **Explore:** Tone Map, Find Similar, Sound Target, Load Simulator, Neck / Bridge Pairing
+- **Device:** Device Files, Sync Log
+- **Status panel** (bottom of the sidebar): device address, result of the last check, when the next check is due, the **Sync now** button and the number of captures in your library.
+
+Next: the [User guide](user-guide.md).

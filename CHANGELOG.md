@@ -1,0 +1,22 @@
+# Changelog
+
+## 0.1.1
+
+- **App icon:** a gold line-art humbucker with a resonant response curve.
+- **Bulk Edit:** a table of every pickup's editable details, with "Set on selected" for changing many at once. Measured and device-supplied values are locked, here and on the pickup page, and the store refuses changes to them.
+- **App name in the sidebar:** "Pickup Lab · Built for the Tonefinder", so it's clear which app is open in full screen.
+- **Documentation:** a full user guide in [docs/](docs/README.md), with screenshots.
+- `PICKUPLAB_CONFIG` environment variable to use a different settings file.
+
+## 0.1.0
+
+First public release.
+
+- Incremental sync from the Tonefinder analyser, with untouched raw backups and versioning of re-measured files.
+- Library with search queries, filters and "possibly the same pickup" merge suggestions.
+- Pickup details with construction fields from editable dropdowns.
+- Compare, Tone Map, Find Similar, Sound Target, Load Simulator (with treble bleed models) and Neck/Bridge Pairing.
+- PDF reports for up to 3 pickups, with your own branding.
+- Device Files page for deleting backed-up files from the analyser.
+- Hide, archive and delete pickups from the library.
+- Estimated Tone DNA when the analyser leaves it blank.

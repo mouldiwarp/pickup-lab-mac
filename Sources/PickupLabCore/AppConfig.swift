@@ -97,7 +97,12 @@ public struct AppConfig: Codable, Sendable, Hashable {
 }
 
 public enum AppConfigStore {
+    /// `PICKUPLAB_CONFIG=/path/config.json` points the app at a different settings file
+    /// (used for demo data and documentation screenshots).
     public static var url: URL {
+        if let custom = ProcessInfo.processInfo.environment["PICKUPLAB_CONFIG"], !custom.isEmpty {
+            return URL(fileURLWithPath: (custom as NSString).expandingTildeInPath)
+        }
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return base.appending(path: "PickupLab/config.json")
     }
