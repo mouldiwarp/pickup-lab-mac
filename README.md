@@ -137,7 +137,7 @@ Set `NOTARIZE=0` for a quick local build that skips notarisation.
 
 This produces a stapled `dist/Pickup Lab.app` and `dist/PickupLab-<version>.zip` ready to publish (e.g. as a GitHub release).
 
-You can also set `ICON=path/to/1024px.png` to build an app icon.
+The app icon is `Resources/AppIcon.png`, drawn by `swift scripts/make-icon.swift`. Set `ICON=path/to/1024px.png` to use a different one.
 
 The app is not sandboxed, so it can use data folders anywhere you choose. For the Mac App Store you would enable App Sandbox with `network.client` and `files.user-selected.read-write`. You would also store security-scoped bookmarks for custom folders.
 
