@@ -1,3 +1,4 @@
+import AppKit
 import PickupLabCore
 import SwiftUI
 
@@ -74,7 +75,8 @@ struct RootView: View {
                     Label(Section.syncLog.title, systemImage: Section.syncLog.icon).tag(Section.syncLog)
                 }
             }
-            .navigationSplitViewColumnWidth(min: 190, ideal: 210)
+            .navigationSplitViewColumnWidth(min: 200, ideal: 220)
+            .safeAreaInset(edge: .top, spacing: 0) { AppNameHeader() }
             .safeAreaInset(edge: .bottom) { SyncStatusPanel().padding(10) }
         } detail: {
             ZStack {
@@ -186,5 +188,32 @@ struct SyncStatusPanel: View {
         if model.syncing { return Theme.gold }
         guard let last = model.library.lastSync else { return .gray }
         return last.ok ? Theme.ok : (last.offline == true ? .orange : .red)
+    }
+}
+
+
+/// App name at the top of the sidebar, so it's identifiable in full screen where there's no title bar.
+struct AppNameHeader: View {
+    var body: some View {
+        HStack(spacing: 9) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .frame(width: 34, height: 34)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Pickup Lab")
+                    .font(.system(size: 15, weight: .semibold))
+                    .lineLimit(1)
+                Text("Built for the Tonefinder")
+                    .font(.system(size: 10.5))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 4)
+        .padding(.bottom, 8)
+        .accessibilityElement(children: .combine)
     }
 }
