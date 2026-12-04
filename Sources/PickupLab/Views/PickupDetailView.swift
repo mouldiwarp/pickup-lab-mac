@@ -14,7 +14,8 @@ struct PickupDetailView: View {
                 HStack(alignment: .top, spacing: 18) {
                     GroupBox("Frequency response") {
                         VStack(alignment: .leading) {
-                            BodePlot(series: BodeSeries.forView(view, color: Theme.gold, includeUnloaded: showUnloaded))
+                            BodePlot(series: BodeSeries.forView(view, color: Theme.gold, includeUnloaded: showUnloaded),
+                                     yDomain: model.library.responseRange)
                                 .frame(height: 300)
                             Toggle("Show unloaded", isOn: $showUnloaded).controlSize(.small).disabled(view.bench?.hasUnloaded != true)
                         }

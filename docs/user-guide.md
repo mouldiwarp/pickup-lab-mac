@@ -71,7 +71,7 @@ When two pickups look like the same physical pickup (for example `G_PAF` and `PA
 
 Click a library card to open a pickup. The page shows:
 
-- **Frequency response:** unloaded and loaded curves, plus the in-guitar curve if there is one
+- **Frequency response:** unloaded and loaded curves, plus the in-guitar curve if there is one. Measured charts run from 20 Hz to 10 kHz and every pickup shares one dB scale (your library's largest peak plus 25% at the top), so you can compare pickups by eye
 - **Tone DNA** radar
 - **All measurements** with units: DC resistance (measured and at 20 °C), inductance, self capacitance, unloaded and loaded resonance, peak levels, Q values, peak loss under load, temperature and more
 - **Test integrity** chips from the analyser (green when OK, amber for warnings)

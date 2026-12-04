@@ -8,6 +8,8 @@ struct ReportDocument {
     var views: [PickupView]
     var config: AppConfig
     var logo: NSImage?
+    /// Shared dB scale for measured responses (the library's), so pages match the app.
+    var responseRange: ClosedRange<Double>? = nil
 
     static let ink = Color(hex: 0x1A1A1A)
     static let muted = Color(hex: 0x6B6B6B)
@@ -123,7 +125,7 @@ struct ReportDocument {
             }
             VStack(alignment: .leading, spacing: 6) {
                 SectionTitle("Frequency response")
-                BodePlot(series: printSeries(v, i), showLegend: true).frame(height: 190)
+                BodePlot(series: printSeries(v, i), showLegend: true, yDomain: responseRange).frame(height: 190)
                     .environment(\.colorScheme, .light)
             }
             VStack(alignment: .leading, spacing: 6) {

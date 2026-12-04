@@ -47,7 +47,7 @@ struct BodePlot: View {
     var series: [BodeSeries]
     var yLabel = "dB"
     var fMin: Double = 20
-    var fMax: Double = 20000
+    var fMax: Double = Library.chartMaxHz
     var showLegend = true
     var compact = false
     var peaks: [PeakMarker] = []
@@ -75,10 +75,11 @@ struct BodePlot: View {
     private var yTicks: [Double]? {
         guard let d = yDomain else { return nil }
         let step: Double = d.upperBound - d.lowerBound > 50 ? 12 : 6
+        // Ticks on whole steps from the bottom; the top keeps its exact headroom.
         return Array(stride(from: d.lowerBound, through: d.upperBound, by: step))
     }
 
-    private static let ticks: [Double] = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]
+    private static let ticks: [Double] = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000]
 
     var body: some View {
         Chart {
@@ -231,9 +232,11 @@ struct DnaBars: View {
 
 /// Small sparkline-style Bode for library cards.
 struct MiniBode: View {
+    @Environment(AppModel.self) private var model
     var view: PickupView
     var body: some View {
-        BodePlot(series: BodeSeries.forView(view, color: Theme.gold), fMin: 50, fMax: 20000, showLegend: false, compact: true)
+        BodePlot(series: BodeSeries.forView(view, color: Theme.gold), fMin: 50, showLegend: false, compact: true,
+                 yDomain: model.library.responseRange)
             .chartYAxis(.hidden)
             .chartXAxis(.hidden)
     }

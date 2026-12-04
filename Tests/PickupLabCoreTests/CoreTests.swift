@@ -328,6 +328,21 @@ final class FakeDevice: DeviceSource, @unchecked Sendable {
         return caps.captures
     }
 
+    @Test func responseRangeCoversAllCurvesTo10k() throws {
+        let caps = try captures()
+        var hi = -Double.infinity, lo = Double.infinity
+        for c in caps { for k in CurveKind.allCases {
+            let v = Curves.values(c.data, k)
+            for i in c.data.freq.indices where c.data.freq[i] >= 20 && c.data.freq[i] <= 10_000 {
+                if let x = v[i] { hi = max(hi, x); lo = min(lo, x) }
+            }
+        } }
+        let r = Library.responseRange(caps)
+        #expect(r.upperBound == (hi * 1.25).rounded(.up))
+        #expect(r.lowerBound <= lo && r.lowerBound > lo - 6)
+        #expect(Library(captures: caps, pickups: [], options: Options.defaults, syncLog: []).responseRange == r)
+    }
+
     @Test func logGrid() {
         let g = Curves.logGrid(100, 10000, 3)
         #expect(abs(g[0] - 100) < 1e-9 && abs(g[1] - 1000) < 1e-6 && abs(g[2] - 10000) < 1e-6)

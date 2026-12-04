@@ -83,7 +83,7 @@ struct ReportsView: View {
                     EmptyHint(title: "No pickups chosen", message: "Add up to three pickups to build a report.", icon: "doc.richtext")
                         .frame(minHeight: 400)
                 } else {
-                    ReportPreview(pages: ReportDocument(spec: spec, views: views, config: model.config, logo: model.logo).pages,
+                    ReportPreview(pages: ReportDocument(spec: spec, views: views, config: model.config, logo: model.logo, responseRange: model.library.responseRange).pages,
                                   size: model.config.paper.size)
                 }
             }
@@ -99,7 +99,7 @@ struct ReportsView: View {
         var s = spec
         s.pickupIds = views.map(\.id)
         s.createdAt = ISO.now()
-        let doc = ReportDocument(spec: s, views: views, config: model.config, logo: model.logo)
+        let doc = ReportDocument(spec: s, views: views, config: model.config, logo: model.logo, responseRange: model.library.responseRange)
         // Never overwrite an earlier report: add -2, -3… if the name is taken.
         var name = s.fileSlug + ".pdf"
         var n = 2

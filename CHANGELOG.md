@@ -4,6 +4,7 @@
 
 - **Construction fields unlocked:** every construction field can now be edited, including turns, wire tension, fill factor and coil height that the analyser filled in. Your value overrides the analyser's; clear it to go back. The analyser's value is kept in the capture and raw file. Only measured values stay locked.
 - **Polarity, guitar model and tags hidden:** they're no longer shown on the pickup page, in Bulk Edit, in reports or in Settings → Dropdowns, but they're still stored (and still imported from the analyser), searched and included in backups.
+- **Response charts trimmed to 10 kHz, on one shared scale:** measured frequency-response charts (library cards, pickup page, PDF report pages) now stop at 10 kHz and use the same dB axis for every pickup. The top is your library's largest peak (loaded or unloaded, up to 10 kHz) plus 25%; the bottom is its lowest level, rounded down to a 6 dB step. The scale updates as captures are added.
 
 ## 0.1.4
 

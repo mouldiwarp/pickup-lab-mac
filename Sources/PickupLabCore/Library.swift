@@ -36,6 +36,8 @@ public struct Library: Sendable {
     /// Every pickup with captures, including hidden and archived ones.
     public var allViews: [PickupView]
     public var suggestions: [GroupSuggestion]
+    /// Shared dB scale for measured response charts, so every pickup is drawn on the same axis.
+    public var responseRange: ClosedRange<Double>
 
     public static let empty = Library(captures: [], pickups: [], options: Options.defaults, syncLog: [])
 
@@ -48,6 +50,7 @@ public struct Library: Sendable {
         var d: [String: EffectiveDna] = [:]
         for c in captures { d[c.id] = model.effective(c) }
         dna = d
+        responseRange = Library.responseRange(captures)
         let visibleIds = Set(pickups.filter(\.isVisible).map(\.id))
         suggestions = Grouping.suggest(pickups, captures).filter { visibleIds.contains($0.a) && visibleIds.contains($0.b) }
 
@@ -68,6 +71,28 @@ public struct Library: Sendable {
         }
         allViews = out.sorted { Library.newer($0.primary, $1.primary) }
         views = allViews.filter { $0.pickup.isVisible }
+    }
+
+    /// Highest frequency worth charting: nothing a guitar pickup does above 10 kHz matters.
+    public static let chartMaxHz: Double = 10_000
+
+    /// dB range covering every capture (loaded and unloaded, hidden ones too) up to 10 kHz.
+    /// Top = largest peak + 25%; bottom = lowest level, rounded down to a 6 dB step.
+    public static func responseRange(_ captures: [Capture], fMin: Double = 20, fMax: Double = chartMaxHz) -> ClosedRange<Double> {
+        var lo = Double.infinity, hi = -Double.infinity
+        for c in captures {
+            for kind in CurveKind.allCases {
+                let v = Curves.values(c.data, kind)
+                for i in c.data.freq.indices where c.data.freq[i] >= fMin && c.data.freq[i] <= fMax {
+                    guard let x = v[i], x.isFinite else { continue }
+                    lo = min(lo, x); hi = max(hi, x)
+                }
+            }
+        }
+        guard lo.isFinite, hi.isFinite else { return -30...20 }
+        let top = (hi > 0 ? hi * 1.25 : hi + abs(hi) * 0.25 + 1).rounded(.up)
+        let bottom = (lo / 6).rounded(.down) * 6
+        return bottom...max(top, bottom + 6)
     }
 
     static func newer(_ a: Capture, _ b: Capture) -> Bool {
