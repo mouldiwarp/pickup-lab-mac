@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.6
+
+- **Faster Bulk Edit:** the page opens in about half the time. Its Status and construction drop-downs are now native pop-up buttons that only rebuild their menus when the choices change, and the unsaved-changes marker is worked out once per table instead of once per row. They look and work as before.
+
 ## 0.1.5
 
 - **Construction fields unlocked:** every construction field can now be edited, including turns, wire tension, fill factor and coil height that the analyser filled in. Your value overrides the analyser's; clear it to go back. The analyser's value is kept in the capture and raw file. Only measured values stay locked.

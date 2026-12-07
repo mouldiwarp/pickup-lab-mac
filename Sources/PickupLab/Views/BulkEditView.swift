@@ -26,6 +26,8 @@ struct BulkEditView: View {
         }
     }
 
+    static let statusItems = PickupStatus.allCases.map { FastPopUp.Item(title: $0.label, tag: $0.rawValue) }
+
     struct BulkField: Identifiable, Hashable {
         var id: String
         var label: String
@@ -149,22 +151,24 @@ struct BulkEditView: View {
 
     var table: some View {
         @Bindable var model = model
+        // Worked out once here, not once per row.
+        let changed = Set(changedIds)
         return Table(rows, selection: $selection, sortOrder: $model.bulkSort) {
             Group {
                 TableColumn("Name", value: \Row[key: "name"]) { (r: Row) in
                     HStack(spacing: 4) {
-                        if changedIds.contains(r.id) { Circle().fill(Theme.gold).frame(width: 6, height: 6).help("Unsaved changes") }
+                        if changed.contains(r.id) { Circle().fill(Theme.gold).frame(width: 6, height: 6).help("Unsaved changes") }
                         TextField("Name", text: text(r.view, \.name))
                     }
                 }
                 .width(min: 150, ideal: 190)
                 TableColumn("Status", value: \Row[key: "status"]) { (r: Row) in
-                    Picker("", selection: Binding(
-                        get: { pending(r.view).effectiveStatus },
-                        set: { s in edit(r.view) { $0.status = s == .active ? nil : s } })) {
-                        ForEach(PickupStatus.allCases) { Text($0.label).tag($0) }
-                    }
-                    .labelsHidden()
+                    FastPopUp(items: Self.statusItems, selection: Binding(
+                        get: { pending(r.view).effectiveStatus.rawValue },
+                        set: { raw in
+                            guard let s = PickupStatus(rawValue: raw) else { return }
+                            edit(r.view) { $0.status = s == .active ? nil : s }
+                        }))
                 }
                 .width(90)
                 TableColumn("DC R 20 °C", value: \Row[key: "m.resistance20C"]) { (r: Row) in measured(r.view, .resistance20C, fallback: .resistance) }.width(80)
@@ -210,11 +214,11 @@ struct BulkEditView: View {
         default: ""
         }
         if f.isList, let list = model.library.options.lists.first(where: { $0.id == f.id }) {
-            Picker("", selection: b) {
-                Text(hint.isEmpty ? "—" : hint).tag("")
-                ForEach(list.items.filter { !$0.isArchived || $0.value == b.wrappedValue }) { Text($0.label).tag($0.value) }
-            }
-            .labelsHidden()
+            let current = b.wrappedValue
+            FastPopUp(
+                items: [FastPopUp.Item(title: hint.isEmpty ? "—" : hint, tag: "")]
+                    + list.items.filter { !$0.isArchived || $0.value == current }.map { FastPopUp.Item(title: $0.label, tag: $0.value) },
+                selection: b)
             .help((resolved?.deviceRaw ?? "").isEmpty ? "" : "The analyser recorded \"\(resolved?.deviceRaw ?? "")\". Pick a value to override it, or the first item to use it.")
         } else {
             TextField(hint, text: b)
