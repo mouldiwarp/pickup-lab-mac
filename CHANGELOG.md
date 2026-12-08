@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.8
 
 - **Hide Bulk Edit columns:** a Columns button in the Bulk Edit toolbar lets you untick columns you don't need, such as Serial or Captured, and **Show All Columns** brings them back. Right-clicking a column heading works too. The choice, column order and widths are remembered between launches.
 
