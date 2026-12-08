@@ -133,6 +133,11 @@ final class AppModel {
         if let b = ProcessInfo.processInfo.environment["PICKUPLAB_OPEN_BACKUP"], !b.isEmpty {
             openBackupForImport(URL(filePath: b))
         }
+        // For testing: PICKUPLAB_OPEN_PICKUP=<pickup id> opens that pickup's page on launch.
+        if let id = ProcessInfo.processInfo.environment["PICKUPLAB_OPEN_PICKUP"], library.view(id) != nil {
+            section = .library
+            selectedPickup = id
+        }
         if config.syncOnLaunch && deviceConfigured { await sync() }
         scheduleAutoSync()
         scheduleFullCheck()

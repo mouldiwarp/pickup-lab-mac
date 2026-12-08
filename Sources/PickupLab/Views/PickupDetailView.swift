@@ -6,6 +6,7 @@ struct PickupDetailView: View {
     var view: PickupView
     @State private var draft: Pickup?
     @State private var showUnloaded = true
+    @State private var askingStatus = false
 
     var body: some View {
         ScrollView {
@@ -50,13 +51,30 @@ struct PickupDetailView: View {
                 Button { model.section = .similar; SimilarView.pending = view.id } label: {
                     Label("Find similar", systemImage: "point.3.connected.trianglepath.dotted")
                 }
-                Menu {
-                    PickupStatusMenu(view: view)
-                } label: {
+                Button { askingStatus = true } label: {
                     Label(view.pickup.isVisible ? "Hide or archive" : view.pickup.effectiveStatus.label, systemImage: "eye.slash")
                 }
             }
         }
+        .confirmationDialog(statusTitle, isPresented: $askingStatus, titleVisibility: .visible) {
+            let s = view.pickup.effectiveStatus
+            if s != .archived { Button("Archive") { setStatus(.archived) } }
+            if s != .hidden { Button("Hide from library") { setStatus(.hidden) } }
+            if s != .active { Button("Unhide (back to library)") { setStatus(.active) } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Archive retires a pickup for good, for example one you've re-tested under a new name. Hide puts it aside for now. "
+                 + "Either way it leaves the library, Compare, the explore tools and reports, its captures and raw files are kept, "
+                 + "and a later sync won't bring it back. You can undo it from Hidden & Archived.")
+        }
+    }
+
+    private var statusTitle: String {
+        view.pickup.isVisible ? "Archive or hide \(view.name)?" : "\(view.name) is \(view.pickup.effectiveStatus.label.lowercased())"
+    }
+
+    private func setStatus(_ s: PickupStatus) {
+        Task { await model.setStatus(s, [view.id]) }
     }
 
     var header: some View {
@@ -71,6 +89,13 @@ struct PickupDetailView: View {
                 Text(sub.joined(separator: " · ")).foregroundStyle(.secondary)
             }
             Spacer()
+            if view.pickup.isVisible {
+                Button { askingStatus = true } label: { Label("Archive…", systemImage: "archivebox") }
+                    .help("Archive or hide this pickup")
+            } else {
+                Button { askingStatus = true } label: { Label(view.pickup.effectiveStatus.label + "…", systemImage: "eye.slash") }
+                    .help("Unhide, hide or archive this pickup")
+            }
         }
     }
 
