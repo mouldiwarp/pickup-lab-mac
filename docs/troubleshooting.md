@@ -13,7 +13,7 @@ Then press **Sync now**.
 ## The analyser can't be found
 
 - Check the analyser is switched on and connected to the same Wi-Fi network as your Mac.
-- Check the address in **Settings → Device** matches the IP address shown on the analyser's screen. Routers sometimes hand out a new address; reserving one for the analyser in your router stops that.
+- Check the address matches the IP address shown on the analyser's screen. Routers sometimes hand out a new address; reserving one for the analyser in your router stops that. To change it, click the address in the status panel at the bottom of the sidebar (or use **Settings → Device**), then **Save and Sync**.
 - Press **Test connection**. A working connection shows "Connected: N capture files on the device".
 - If the analyser is slow to answer, raise **List timeout** and **Download timeout**.
 

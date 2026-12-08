@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.7
+
+- **Change the device address from the sidebar:** click the address in the status panel to edit the address and port, **Test** the connection, and **Save** or **Save and Sync**. Useful when your router gives the Tonefinder a new address. You can paste `192.168.1.50:8080` or `http://192.168.1.50`. **Set up device…** opens the same box.
+- **Archive button on the pickup page:** **Archive…** asks whether to archive or hide the pickup, or bring it back if it's already hidden or archived. Handy after re-testing a pickup under a new name.
+- **Tone Map shows output:** **Output** is the new default X axis, estimated from inductance and shown as a percentage of your library's median pickup. The X menu lists Output, every measurement and the Tone DNA axes, and the axis fits the data instead of starting at zero.
+- **Clearer Compare table:** the highest and lowest values in each row are marked ↑ and ↓ instead of gold and teal, which looked like the pickups' own colours.
+
 ## 0.1.6
 
 - **Faster Bulk Edit:** the page opens in about half the time. Its Status and construction drop-downs are now native pop-up buttons that only rebuild their menus when the choices change, and the unsaved-changes marker is worked out once per table instead of once per row. They look and work as before.

@@ -78,7 +78,7 @@ Click a library card to open a pickup. The page shows:
 - **Details:** name, status, maker, model, serial, guitar and notes
 - **Construction:** type, position, magnet type and shape, wire gauge, insulation, turns, winding mode, coil material, cover, baseplate, potting and more. Choices come from the dropdown lists in **Settings → Dropdowns**.
 - **Capture history:** every capture linked to this pickup, including re-measurements
-- A menu to hide, archive or add the pickup to Compare or a report
+- An **Archive…** button that asks whether to archive or hide the pickup (or bring it back, if it's already hidden or archived), and a menu to add it to Compare or a report
 
 Polarity, guitar model and tags aren't shown. Pickup Lab still stores them, including what the analyser recorded, so nothing is lost and they still travel in backups.
 
@@ -112,7 +112,7 @@ Compare up to 6 pickups. Add them with **Add pickup**, or with the **Compare** b
 - **Normalise at 1 kHz:** shifts every curve to 0 dB at 1 kHz so differences in shape are easier to see
 - **Difference vs first:** plots each pickup as the difference from the first one
 - **Tone DNA:** overlaid radars
-- **Measurements:** a side-by-side table. The highest value in each row is gold and the lowest is teal.
+- **Measurements:** a side-by-side table. Column headings use each pickup's chart colour. In each row the highest value has ↑ and the lowest ↓.
 
 Remove a pickup with the ✕ on its chip, or press **Clear**.
 
@@ -188,7 +188,7 @@ A snapshot is taken before importing, so **Settings → Maintenance → Restore*
 
 ![Tone Map](images/tonemap.png)
 
-Plot any measurement or Tone DNA axis against any other, for example inductance against loaded resonance. Points are coloured by a field of your choice. Triangles are in-guitar captures. Click a point to open the pickup.
+Plot output, any measurement or a Tone DNA axis against any measurement, for example output against loaded resonance. **Output** is the default X axis. It's estimated from inductance (output voltage follows the turns, and inductance follows turns squared, so √L tracks output) and shown as a percentage of your library's median pickup. It doesn't include magnet strength, so a ceramic pickup is louder than its output figure suggests, and covers or steel cores shift it a little. Points are coloured by a field of your choice. Triangles are in-guitar captures. Click a point to open the pickup.
 
 ### Find Similar
 
