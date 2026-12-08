@@ -166,14 +166,23 @@ struct RootView: View {
 
 struct SyncStatusPanel: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.openSettings) private var openSettings
+    @State private var editingAddress = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
+            HStack(spacing: 6) {
                 Circle().fill(statusColor).frame(width: 8, height: 8)
-                Text(model.deviceConfigured ? model.config.deviceBaseDescription.replacingOccurrences(of: "http://", with: "") : "No device set")
-                    .font(.caption.weight(.medium)).lineLimit(1)
+                Button { editingAddress = true } label: {
+                    HStack(spacing: 4) {
+                        Text(model.deviceConfigured ? model.config.deviceBaseDescription.replacingOccurrences(of: "http://", with: "") : "No device set")
+                            .font(.caption.weight(.medium)).lineLimit(1)
+                        Image(systemName: "pencil").font(.caption2).foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Change the Tonefinder's address")
+                .popover(isPresented: $editingAddress, arrowEdge: .trailing) { DeviceAddressEditor() }
                 Spacer()
             }
             if let s = model.lastSyncMessage ?? model.library.lastSync.map({ "\($0.message) · \(Fmt.date($0.at))" }) {
@@ -225,7 +234,7 @@ struct SyncStatusPanel: View {
                     .controlSize(.small)
                     .disabled(model.syncing)
                 } else {
-                    Button("Set up device…") { openSettings() }
+                    Button("Set up device…") { editingAddress = true }
                 }
                 Spacer()
                 Text("\(model.library.captures.count) captures").font(.caption2).foregroundStyle(.secondary).lineLimit(1).fixedSize()
@@ -280,5 +289,91 @@ struct AppNameHeader: View {
         .padding(.top, 4)
         .padding(.bottom, 8)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// The Tonefinder's address, editable from the sidebar's status tile: on a home network the
+/// router can hand the device a new IP, so this needs to be quick to change.
+struct DeviceAddressEditor: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var host = ""
+    @State private var port = 80
+    @State private var result: String?
+    @State private var testing = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Tonefinder address").font(.headline)
+            HStack {
+                TextField("Address", text: $host, prompt: Text("e.g. 192.168.1.50"))
+                    .frame(width: 180)
+                    .onSubmit { save(sync: true) }
+                Text(":").foregroundStyle(.secondary)
+                TextField("Port", value: $port, format: .number.grouping(.never)).frame(width: 50)
+            }
+            Text("The IP the Tonefinder shows on its screen or in your router's list of devices. It can change when the router restarts.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if let r = result {
+                Text(r).font(.caption).foregroundStyle(r.hasPrefix("Connected") ? Theme.ok : r.hasPrefix("Failed") ? .orange : .secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Button("Test") { Task { await test() } }
+                    .disabled(clean.isEmpty || testing)
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }
+                Button("Save") { save(sync: false) }.disabled(clean.isEmpty)
+                Button("Save and Sync") { save(sync: true) }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(clean.isEmpty)
+            }
+            .controlSize(.small)
+        }
+        .padding(14)
+        .frame(width: 330)
+        .onAppear {
+            host = model.config.deviceHost
+            port = model.config.devicePort
+        }
+    }
+
+    private var clean: String { DeviceClient.cleanHost(host) }
+
+    /// "192.168.1.50:8080" or a pasted "http://…" URL also sets the port.
+    private func parsed() -> (String, Int) {
+        var h = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let r = h.range(of: "://") { h = String(h[r.upperBound...]) }
+        if let i = h.firstIndex(of: "/") { h = String(h[..<i]) }
+        if h.filter({ $0 == ":" }).count == 1, let i = h.lastIndex(of: ":"), let p = Int(h[h.index(after: i)...]), (1...65535).contains(p) {
+            return (String(h[..<i]), p)
+        }
+        return (DeviceClient.cleanHost(h), port)
+    }
+
+    private func test() async {
+        testing = true
+        defer { testing = false }
+        result = "Testing…"
+        let (h, p) = parsed()
+        var c = model.config
+        c.deviceHost = h
+        c.devicePort = p
+        do {
+            let files = try await DeviceClient(config: c).list()
+            result = "Connected: \(files.count) capture files on the device"
+        } catch {
+            result = "Failed: \(error.localizedDescription)"
+        }
+    }
+
+    private func save(sync: Bool) {
+        let (h, p) = parsed()
+        guard !h.isEmpty else { return }
+        model.config.deviceHost = h
+        model.config.devicePort = p
+        model.saveConfig()
+        dismiss()
+        if sync { Task { await model.sync() } }
     }
 }

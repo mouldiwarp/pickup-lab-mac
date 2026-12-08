@@ -138,6 +138,11 @@ final class AppModel {
             section = .library
             selectedPickup = id
         }
+        // For testing: PICKUPLAB_COMPARE=<id>,<id> opens Compare with those pickups.
+        if let ids = ProcessInfo.processInfo.environment["PICKUPLAB_COMPARE"], !ids.isEmpty {
+            compareIds = ids.split(separator: ",").map(String.init).filter { library.view($0) != nil }
+            section = .compare
+        }
         if config.syncOnLaunch && deviceConfigured { await sync() }
         scheduleAutoSync()
         scheduleFullCheck()

@@ -120,13 +120,33 @@ struct MetricTable: View {
                 if !present.isEmpty {
                     GridRow {
                         Text(d.label).font(.caption).foregroundStyle(.secondary).help(d.help)
+                        // Highest and lowest are marked with arrows, not colour: colours here
+                        // belong to the pickups (the column headings and chart lines).
+                        let maxText = present.max().map { d.format($0) }
+                        let minText = present.min().map { d.format($0) }
+                        let spread = present.count > 1 && maxText != minText
                         ForEach(Array(vals.enumerated()), id: \.offset) { _, v in
-                            let hi = present.count > 1 && v == present.max()
-                            let lo = present.count > 1 && v == present.min()
-                            Text(d.format(v)).font(.caption.monospacedDigit())
-                                .foregroundStyle(hi ? Theme.gold : lo ? Color(hex: 0x4FB3BF) : .primary)
+                            let text = d.format(v)
+                            let hi = spread && v != nil && text == maxText
+                            let lo = spread && v != nil && text == minText
+                            HStack(spacing: 3) {
+                                Text(text).font(.caption.monospacedDigit())
+                                if hi || lo {
+                                    Image(systemName: hi ? "arrow.up" : "arrow.down")
+                                        .font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                                        .help(hi ? "Highest of the pickups compared" : "Lowest of the pickups compared")
+                                }
+                            }
                         }
                     }
+                }
+            }
+            if views.count > 1 {
+                GridRow {
+                    (Text(Image(systemName: "arrow.up")) + Text(" highest   ") + Text(Image(systemName: "arrow.down")) + Text(" lowest of the pickups compared"))
+                        .font(.caption2).foregroundStyle(.secondary)
+                        .gridCellColumns(views.count + 1)
+                        .padding(.top, 4)
                 }
             }
         }
