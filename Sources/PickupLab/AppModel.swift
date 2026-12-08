@@ -138,6 +138,8 @@ final class AppModel {
             section = .library
             selectedPickup = id
         }
+        // For testing: PICKUPLAB_SECTION=<Section raw value> opens that section.
+        if let raw = ProcessInfo.processInfo.environment["PICKUPLAB_SECTION"], let sec = Section(rawValue: raw) { section = sec }
         // For testing: PICKUPLAB_COMPARE=<id>,<id> opens Compare with those pickups.
         if let ids = ProcessInfo.processInfo.environment["PICKUPLAB_COMPARE"], !ids.isEmpty {
             compareIds = ids.split(separator: ",").map(String.init).filter { library.view($0) != nil }

@@ -158,30 +158,40 @@ struct MetricTable: View {
 
 struct ToneMapView: View {
     @Environment(AppModel.self) private var model
-    @AppStorage("toneMap.x") private var xKey: MetricKey = .inductanceH
+    /// X axis: "output", "metric:<MetricKey>" or "dna:<DnaAxis>". Output is the default.
+    @AppStorage("toneMap.xAxis") private var xAxis = "output"
     @AppStorage("toneMap.y") private var yKey: MetricKey = .loadedResonantHz
-    @AppStorage("toneMap.useDnaX") private var dnaX = false
-    @AppStorage("toneMap.dnaAxisX") private var dnaAxisX: DnaAxis = .brightness
     @AppStorage("toneMap.colour") private var colourField = "pickupType"
     @State private var hovered: String?
 
     struct Pt: Identifiable { var id: String; var name: String; var x: Double; var y: Double; var group: String; var inGuitar: Bool }
 
     var body: some View {
+        // Output: open-circuit voltage scales with turns and L ∝ turns², so √L tracks output
+        // (the same proxy Neck / Bridge Pairing uses). Shown as % of the library's median pickup.
+        let roots = model.library.views.compactMap { $0.primary.metrics.inductanceH }.filter { $0 > 0 }.map { $0.squareRoot() }.sorted()
+        let median = roots.isEmpty ? 1 : roots[roots.count / 2]
+        let xKey = xAxis.hasPrefix("metric:") ? MetricKey(rawValue: String(xAxis.dropFirst(7))) : nil
+        let dnaAxisX = xAxis.hasPrefix("dna:") ? DnaAxis(rawValue: String(xAxis.dropFirst(4))) : nil
         let pts = model.library.views.compactMap { v -> Pt? in
-            let x = dnaX ? v.dna[dnaAxisX] : v.primary.metrics[xKey]
+            let x: Double? = if let xKey { v.primary.metrics[xKey] }
+                else if let dnaAxisX { v.dna[dnaAxisX] }
+                else { v.primary.metrics.inductanceH.flatMap { $0 > 0 ? 100 * $0.squareRoot() / median : nil } }
             guard let x, let y = v.primary.metrics[yKey] else { return nil }
             let g = v.field(colourField)
             return Pt(id: v.id, name: v.name, x: x, y: y, group: g.isEmpty ? "Unknown" : g, inGuitar: v.primary.inGuitar)
         }
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Toggle("X from Tone DNA", isOn: $dnaX).toggleStyle(.checkbox)
-                if dnaX {
-                    Picker("X", selection: $dnaAxisX) { ForEach(DnaAxis.allCases) { Text($0.label).tag($0) } }.frame(width: 170)
-                } else {
-                    metricPicker("X", $xKey)
+                Picker("X", selection: $xAxis) {
+                    Text("Output").tag("output")
+                    Divider()
+                    ForEach(Metric.all) { (m: MetricDef) in Text(m.label).tag("metric:" + m.key.rawValue) }
+                    Divider()
+                    ForEach(DnaAxis.allCases) { (a: DnaAxis) in Text("Tone DNA: " + a.label).tag("dna:" + a.rawValue) }
                 }
+                .frame(width: 230)
+                .help("Output is estimated from inductance (√L, as Neck / Bridge Pairing does), as a percentage of the library's median pickup. It doesn't include magnet strength.")
                 metricPicker("Y", $yKey)
                 Picker("Colour by", selection: $colourField) {
                     ForEach(model.library.options.lists.filter { ["pickupType", "position", "magnetType", "wireAWG", "magnetShape"].contains($0.id) }) {
@@ -202,9 +212,9 @@ struct ToneMapView: View {
                         Text(p.name).font(.system(size: 9)).foregroundStyle(.secondary)
                     }
             }
-            .chartXAxisLabel(dnaX ? dnaAxisX.label : Metric.def(xKey).label + unit(xKey))
+            .chartXAxisLabel(xKey.map { Metric.def($0).label + unit($0) } ?? dnaAxisX?.label ?? "Output (% of library median, from inductance)")
             .chartYAxisLabel(Metric.def(yKey).label + unit(yKey))
-            .chartXScale(type: !dnaX && [.loadedResonantHz, .selfResonantHz, .inductanceResonanceHz].contains(xKey) ? .log : .linear)
+            .chartXScale(domain: .automatic(includesZero: false), type: xKey.map { [.loadedResonantHz, .selfResonantHz, .inductanceResonanceHz].contains($0) } == true ? .log : .linear)
             .chartYScale(type: [.loadedResonantHz, .selfResonantHz, .inductanceResonanceHz].contains(yKey) ? .log : .linear)
             .chartOverlay { proxy in
                 GeometryReader { geo in
