@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Hide Bulk Edit columns:** a Columns button in the Bulk Edit toolbar lets you untick columns you don't need, such as Serial or Captured, and **Show All Columns** brings them back. Right-clicking a column heading works too. The choice, column order and widths are remembered between launches.
+
 ## 0.1.7
 
 - **Change the device address from the sidebar:** click the address in the status panel to edit the address and port, **Test** the connection, and **Save** or **Save and Sync**. Useful when your router gives the Tonefinder a new address. You can paste `192.168.1.50:8080` or `http://192.168.1.50`. **Set up device…** opens the same box.

@@ -99,6 +99,7 @@ A table of every pickup's editable details, for tidying up many pickups at once.
 - **Unsaved rows** have a gold dot. Nothing is written until you press **Save changes** (⌘S). **Discard** throws away unsaved edits.
 - **Sort** by any column, as in a spreadsheet: click a column title to sort by it, and click it again to reverse. Numbers sort by value, text in natural order ("Coil 2" before "Coil 10"), and blank cells always go to the bottom. Rows re-sort when you save, not while you type.
 - **Filter** the table with the search box. The **Include hidden & archived** switch adds those pickups.
+- **Choose columns:** the table button in the toolbar lists every column with a tick. Untick one to hide it, or use **Show All Columns** to bring them all back. The button shows how many are hidden. You can also right-click a column heading. Name always stays. Your choice, column order and widths are remembered.
 
 Measured values are locked here too, and the storage layer never changes them. A backup of the database is taken before every save.
 

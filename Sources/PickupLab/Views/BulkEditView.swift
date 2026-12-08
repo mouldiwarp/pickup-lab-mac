@@ -11,6 +11,9 @@ struct BulkEditView: View {
     @State private var applyField = "maker"
     @State private var applyValue = ""
     @State private var lastApply: String?
+    /// Which columns are shown, their order and widths. Kept between launches.
+    @State private var columns = TableColumnCustomization<Row>()
+    @AppStorage("bulkEditColumns") private var savedColumns = Data()
 
     struct Row: Identifiable {
         var view: PickupView
@@ -77,11 +80,56 @@ struct BulkEditView: View {
         }
         .navigationTitle("Bulk Edit")
         .toolbar {
+            ToolbarItem { columnsMenu }
             ToolbarItem {
                 Toggle("Include hidden & archived", isOn: $includeHidden)
             }
         }
         .searchable(text: $search, placement: .toolbar, prompt: "Filter pickups")
+        .onAppear {
+            if let c = try? JSONDecoder().decode(TableColumnCustomization<Row>.self, from: savedColumns) { columns = c }
+        }
+        .onChange(of: columns) {
+            if let d = try? JSONEncoder().encode(columns) { savedColumns = d }
+        }
+    }
+
+    // MARK: Columns
+
+    /// Every column the user can hide, as (customization id, label). Name always stays.
+    var hideableColumns: [BulkField] {
+        [("status", "Status"), ("m.resistance20C", "DC R 20 °C"), ("m.inductanceH", "Inductance"),
+         ("m.loadedResonantHz", "Loaded peak"), ("captured", "Captured"),
+         ("maker", "Maker"), ("model", "Model"), ("serial", "Serial"), ("guitar", "Installed in")]
+            .map { BulkField(id: $0.0, label: $0.1, isList: false) }
+            + constructionFields.map { BulkField(id: "f." + $0.id, label: $0.label, isList: $0.isList) }
+    }
+
+    func shown(_ id: String) -> Binding<Bool> {
+        Binding(get: { columns[visibility: id] != .hidden },
+                set: { columns[visibility: id] = $0 ? .visible : .hidden })
+    }
+
+    var columnsMenu: some View {
+        let all = hideableColumns
+        let hidden = all.filter { columns[visibility: $0.id] == .hidden }.count
+        let details: [BulkField] = Array(all.prefix(9))
+        let construction: [BulkField] = Array(all.dropFirst(9))
+        return Menu {
+            SwiftUI.Section("Details") {
+                ForEach(details) { (c: BulkField) in Toggle(c.label, isOn: shown(c.id)) }
+            }
+            SwiftUI.Section("Construction") {
+                ForEach(construction) { (c: BulkField) in Toggle(c.label, isOn: shown(c.id)) }
+            }
+            Divider()
+            Button("Show All Columns") { for c in all { columns[visibility: c.id] = .visible } }
+                .disabled(hidden == 0)
+        } label: {
+            Label(hidden == 0 ? "Columns" : "Columns (\(hidden) hidden)", systemImage: "tablecells")
+        }
+        .labelStyle(.titleAndIcon)
+        .help("Choose which columns to show. You can also right-click a column heading.")
     }
 
     // MARK: Set on selected
@@ -153,7 +201,7 @@ struct BulkEditView: View {
         @Bindable var model = model
         // Worked out once here, not once per row.
         let changed = Set(changedIds)
-        return Table(rows, selection: $selection, sortOrder: $model.bulkSort) {
+        return Table(rows, selection: $selection, sortOrder: $model.bulkSort, columnCustomization: $columns) {
             Group {
                 TableColumn("Name", value: \Row[key: "name"]) { (r: Row) in
                     HStack(spacing: 4) {
@@ -162,6 +210,8 @@ struct BulkEditView: View {
                     }
                 }
                 .width(min: 150, ideal: 190)
+                .customizationID("name")
+                .disabledCustomizationBehavior(.visibility)
                 TableColumn("Status", value: \Row[key: "status"]) { (r: Row) in
                     FastPopUp(items: Self.statusItems, selection: Binding(
                         get: { pending(r.view).effectiveStatus.rawValue },
@@ -171,22 +221,25 @@ struct BulkEditView: View {
                         }))
                 }
                 .width(90)
-                TableColumn("DC R 20 °C", value: \Row[key: "m.resistance20C"]) { (r: Row) in measured(r.view, .resistance20C, fallback: .resistance) }.width(80)
-                TableColumn("Inductance", value: \Row[key: "m.inductanceH"]) { (r: Row) in measured(r.view, .inductanceH) }.width(75)
-                TableColumn("Loaded peak", value: \Row[key: "m.loadedResonantHz"]) { (r: Row) in measured(r.view, .loadedResonantHz) }.width(80)
+                .customizationID("status")
+                TableColumn("DC R 20 °C", value: \Row[key: "m.resistance20C"]) { (r: Row) in measured(r.view, .resistance20C, fallback: .resistance) }.width(80).customizationID("m.resistance20C")
+                TableColumn("Inductance", value: \Row[key: "m.inductanceH"]) { (r: Row) in measured(r.view, .inductanceH) }.width(75).customizationID("m.inductanceH")
+                TableColumn("Loaded peak", value: \Row[key: "m.loadedResonantHz"]) { (r: Row) in measured(r.view, .loadedResonantHz) }.width(80).customizationID("m.loadedResonantHz")
                 TableColumn("Captured", value: \Row[key: "captured"]) { (r: Row) in
                     Text(Fmt.day(r.view.primary.sortDate)).monospacedDigit().foregroundStyle(.secondary)
                 }
                 .width(80)
+                .customizationID("captured")
             }
             Group {
-                TableColumn("Maker", value: \Row[key: "maker"]) { (r: Row) in TextField("", text: text(r.view, \.maker)) }.width(min: 80, ideal: 110)
-                TableColumn("Model", value: \Row[key: "model"]) { (r: Row) in TextField("", text: text(r.view, \.model)) }.width(min: 80, ideal: 110)
-                TableColumn("Serial", value: \Row[key: "serial"]) { (r: Row) in TextField("", text: text(r.view, \.serial)) }.width(min: 60, ideal: 80)
-                TableColumn("Installed in", value: \Row[key: "guitar"]) { (r: Row) in TextField("", text: text(r.view, \.guitar)) }.width(min: 80, ideal: 110)
+                TableColumn("Maker", value: \Row[key: "maker"]) { (r: Row) in TextField("", text: text(r.view, \.maker)) }.width(min: 80, ideal: 110).customizationID("maker")
+                TableColumn("Model", value: \Row[key: "model"]) { (r: Row) in TextField("", text: text(r.view, \.model)) }.width(min: 80, ideal: 110).customizationID("model")
+                TableColumn("Serial", value: \Row[key: "serial"]) { (r: Row) in TextField("", text: text(r.view, \.serial)) }.width(min: 60, ideal: 80).customizationID("serial")
+                TableColumn("Installed in", value: \Row[key: "guitar"]) { (r: Row) in TextField("", text: text(r.view, \.guitar)) }.width(min: 80, ideal: 110).customizationID("guitar")
             }
             TableColumnForEach(constructionFields) { (f: BulkField) in
                 TableColumn(f.label, value: \Row[key: "f." + f.id]) { (r: Row) in constructionCell(r.view, f) }.width(min: 90, ideal: 120)
+                    .customizationID("f." + f.id)
             }
         }
     }
