@@ -86,7 +86,7 @@ Polarity, guitar model and tags aren't shown. Pickup Lab still stores them, incl
 
 Measured values are shown with a 🔒 lock and **cannot be edited** anywhere in the app: DC resistance, inductance, capacitance, resonances, Q, peak levels and magnet strength.
 
-Every construction field can be edited, including turns, wire tension, fill factor and coil height. Where the analyser recorded a value, it's shown as the placeholder (and in the tooltip). Typing or picking a value overrides it; clearing the field goes back to the analyser's value. The analyser's original value is never changed: it stays in the capture and the raw file.
+Every construction field can be edited, including turns, wire tension, fill factor and coil height. **Core length** and **Core width** are the size of the core the wire is wound on, in millimetres (one coil's core on a humbucker). The analyser doesn't record them; Pickup Designer uses them to work out how long each turn of wire is. Where the analyser recorded a value, it's shown as the placeholder (and in the tooltip). Typing or picking a value overrides it; clearing the field goes back to the analyser's value. The analyser's original value is never changed: it stays in the capture and the raw file.
 
 ## Bulk Edit
 

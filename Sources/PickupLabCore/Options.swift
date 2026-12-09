@@ -73,6 +73,10 @@ public enum Options {
         FreeField(id: "wireTension", label: "Wire tension", deviceKey: "wireTension"),
         FreeField(id: "fillingFactor", label: "Fill factor", deviceKey: "fillingFactor"),
         FreeField(id: "heightCoil", label: "Coil height", deviceKey: "heightCoil"),
+        // The size of the core the wire is wound on (one coil's, on a humbucker). The Tonefinder doesn't
+        // record it; Pickup Designer uses it to work out the length of each turn.
+        FreeField(id: "coreLength", label: "Core length (mm)", deviceKey: nil),
+        FreeField(id: "coreWidth", label: "Core width (mm)", deviceKey: nil),
     ]
 
     /// Fields kept in the database (they mirror what the Tonefinder records) but not shown in the app.
