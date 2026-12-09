@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.9
 
 - **Core length and Core width:** two new construction fields (mm) for the size of the core the wire is wound on. Fill them in on the pickup page or in Bulk Edit; Pickup Designer uses them to work out the length of each turn.
 
